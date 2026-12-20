@@ -1,0 +1,348 @@
+<!doctype html>
+<html class="page" lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Тренировка шахмат вслепую на коротких эндшпилях.">
+    <title>blindmated — Шахматы вслепую</title>
+    <script type="module" src="/src/main.js"></script>
+</head>
+<body class="page__body">
+    <header class="site-header">
+        <a class="wordmark" href="./" aria-label="blindmated — главная">
+            <span class="wordmark__icon" aria-hidden="true">♞</span> blindmated
+        </a>
+        <button class="button theme-button" id="theme" type="button" aria-label="Тёмная тема"
+            aria-pressed="false" title="Переключить тему">
+            <svg class="theme-button__icon theme-button__icon--moon" aria-hidden="true" width="20" height="20"
+                viewBox="0 0 24 24"
+                fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round">
+                <path d="M20.6 15.1A9 9 0 0 1 8.9 3.4a9 9 0 1 0 11.7 11.7Z" />
+            </svg>
+            <svg class="theme-button__icon theme-button__icon--sun" aria-hidden="true" width="20" height="20"
+                viewBox="0 0 24 24"
+                fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+            </svg>
+        </button>
+    </header>
+
+    <main class="training">
+        <div class="training__card">
+            <form class="training__settings" id="training-settings" aria-label="Настройки тренировки">
+                <div class="field field--primary">
+                    <span class="field__label" id="endgame-label">Темы</span>
+                    <div class="topic-picker">
+                        <button class="form-control topic-picker__summary" id="topic-open" type="button"
+                            aria-haspopup="dialog" aria-controls="endgame" aria-labelledby="endgame-label endgame-selection">
+                            <span id="endgame-selection">Ладья (♖)</span>
+                        </button>
+                    </div>
+                    <dialog class="position-dialog topic-picker__dialog" id="endgame" aria-labelledby="topic-dialog-heading">
+                        <h2 class="position-dialog__heading" id="topic-dialog-heading">Выберите темы</h2>
+                        <fieldset class="topic-picker__group">
+                            <legend class="topic-picker__legend">Тренировка</legend>
+                            <label class="topic-picker__option">
+                                <input class="topic-picker__input" type="checkbox" name="topic" value="training-rook" checked>
+                                <span>Ладья (♖)</span>
+                            </label>
+                            <label class="topic-picker__option">
+                                <input class="topic-picker__input" type="checkbox" name="topic" value="training-bishop">
+                                <span>Слон (♗)</span>
+                            </label>
+                            <label class="topic-picker__option">
+                                <input class="topic-picker__input" type="checkbox" name="topic" value="training-queen">
+                                <span>Ферзь (♕)</span>
+                            </label>
+                            <label class="topic-picker__option">
+                                <input class="topic-picker__input" type="checkbox" name="topic" value="training-knight">
+                                <span>Конь (♘)</span>
+                            </label>
+                        </fieldset>
+                        <fieldset class="topic-picker__group" data-endgame>
+                            <legend class="topic-picker__legend">Эндшпиль — Ферзь</legend>
+                            <label class="topic-picker__option">
+                                <input class="topic-picker__input" type="checkbox" name="topic" value="queen-1">
+                                <span>Король и ферзь против короля (♕)</span>
+                            </label>
+                            <label class="topic-picker__option">
+                                <input class="topic-picker__input" type="checkbox" name="topic" value="queen-2">
+                                <span>Король и два ферзя против короля (♕ ♕)</span>
+                            </label>
+                        </fieldset>
+                        <fieldset class="topic-picker__group" data-endgame>
+                            <legend class="topic-picker__legend">Эндшпиль — Ладья</legend>
+                            <label class="topic-picker__option">
+                                <input class="topic-picker__input" type="checkbox" name="topic" value="rook-1">
+                                <span>Король и ладья против короля (♖)</span>
+                            </label>
+                            <label class="topic-picker__option">
+                                <input class="topic-picker__input" type="checkbox" name="topic" value="rook-2">
+                                <span>Король и две ладьи против короля (♖ ♖)</span>
+                            </label>
+                        </fieldset>
+                        <button class="button button--primary position-dialog__close topic-picker__close" id="topic-close" type="button">Готово</button>
+                    </dialog>
+                </div>
+                <div class="training__options">
+                    <div class="field field--select">
+                        <div class="field__heading">
+                            <label class="field__label" for="color">Цвет</label>
+                            <button class="button field__help" id="color-help" type="button"
+                                aria-label="Пояснение выбора цвета" aria-haspopup="dialog" aria-controls="color-dialog">
+                                <span aria-hidden="true">?</span>
+                            </button>
+                        </div>
+                        <select class="form-control field__select" id="color">
+                            <option>Белые</option>
+                            <option disabled>Чёрные — недоступно</option>
+                        </select>
+                    </div>
+                    <div class="field field--select">
+                        <div class="field__heading">
+                            <label class="field__label" for="mode">Режим</label>
+                            <button class="button field__help" id="mode-help" type="button"
+                                aria-label="Пояснение выбора режима" aria-haspopup="dialog" aria-controls="mode-dialog">
+                                <span aria-hidden="true">?</span>
+                            </button>
+                        </div>
+                        <select class="form-control field__select" id="mode">
+                            <option>4×4</option>
+                            <option disabled>8×8 — недоступно</option>
+                        </select>
+                    </div>
+                    <div class="field field--select">
+                        <div class="field__heading">
+                            <label class="field__label" for="difficulty">Сложность бота</label>
+                            <button class="button field__help" id="difficulty-help" type="button"
+                                aria-label="Как выбирается сложность бота" aria-haspopup="dialog" aria-controls="difficulty-dialog">
+                                <span aria-hidden="true">?</span>
+                            </button>
+                        </div>
+                        <select class="form-control field__select" id="difficulty">
+                            <option value="easy">Лёгкая</option>
+                            <option value="maximum" selected>Максимальная</option>
+                        </select>
+                    </div>
+                </div>
+                <button class="button button--primary button--with-icon training__start" type="submit">
+                    <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7Z" /></svg>
+                    <span>Начать тренировку (<span class="training__topic-count">1</span>)</span>
+                </button>
+            </form>
+
+            <dialog class="position-dialog" id="color-dialog" aria-labelledby="color-heading" aria-describedby="color-description">
+                <h2 class="position-dialog__heading" id="color-heading">Цвет</h2>
+                <p class="position-dialog__description" id="color-description">Цвет определяет, какими фигурами играет игрок. Сейчас доступны белые фигуры.</p>
+                <form method="dialog">
+                    <button class="button position-dialog__close" type="submit" autofocus>Закрыть</button>
+                </form>
+            </dialog>
+
+            <dialog class="position-dialog" id="mode-dialog" aria-labelledby="mode-heading" aria-describedby="mode-description">
+                <h2 class="position-dialog__heading" id="mode-heading">Режим</h2>
+                <p class="position-dialog__description" id="mode-description">Режим определяет размер игровой зоны. В режиме 4×4 ходы ограничены выбранной зоной. Режим 8×8 пока недоступен.</p>
+                <form method="dialog">
+                    <button class="button position-dialog__close" type="submit" autofocus>Закрыть</button>
+                </form>
+            </dialog>
+
+            <dialog class="position-dialog" id="difficulty-dialog" aria-labelledby="difficulty-heading"
+                aria-describedby="difficulty-description">
+                <h2 class="position-dialog__heading" id="difficulty-heading">Сложность бота</h2>
+                <p class="position-dialog__description" id="difficulty-description">
+                    Во всех эндшпилях бот играет на сложности «Максимальная». Для остальных выбранных тем с ботом применяется сложность из списка.
+                </p>
+                <form method="dialog">
+                    <button class="button position-dialog__close" id="difficulty-close" type="submit" autofocus>Закрыть</button>
+                </form>
+            </dialog>
+
+            <div class="training__exercise" id="training-exercise" hidden>
+                <div class="training__toolbar">
+                    <button class="button training__back" id="training-back" type="button" aria-label="Назад к настройкам">
+                        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M19 12H5m7-7-7 7 7 7" />
+                        </svg>
+                    </button>
+                    <div class="training__details">
+                        <p class="training__selected-topic" id="selected-topic"></p>
+                        <p class="training__difficulty" id="selected-difficulty"></p>
+                    </div>
+                    <span class="training__mode" id="selected-mode"></span>
+                </div>
+
+                <dialog class="solution-dialog" id="solution-dialog" aria-labelledby="solution-heading" closedby="none">
+                    <div class="solution-dialog__content" aria-live="polite" aria-busy="true">
+                        <span class="solution-dialog__loader" aria-hidden="true"></span>
+                        <h2 class="solution-dialog__heading" id="solution-heading" tabindex="-1">
+                            Бот решает<span class="solution-dialog__dots" aria-hidden="true"><span class="solution-dialog__dot">.</span><span class="solution-dialog__dot">.</span><span class="solution-dialog__dot">.</span></span>
+                        </h2>
+                        <p class="solution-dialog__message" id="solution-message" hidden></p>
+                        <button class="button solution-dialog__close" id="solution-close" type="button" hidden>Закрыть</button>
+                    </div>
+                </dialog>
+
+                <dialog class="position-dialog" id="setup" aria-labelledby="setup-heading" closedby="none">
+                    <h2 class="position-dialog__heading" id="setup-heading">Стартовая позиция</h2>
+                    <p class="position-dialog__topic" id="position-topic"></p>
+                    <p class="position-dialog__description" id="piece-instructions" hidden></p>
+                    <div class="position-dialog__zone">
+                        <p class="position-dialog__zone-caption">
+                            <span class="position-dialog__zone-label">Игровая зона</span>
+                        </p>
+                        <strong id="zone" class="position-dialog__zone-range"></strong>
+                    </div>
+                    <dl class="training__pieces">
+                        <dt class="training__side">Белые · вы</dt>
+                        <dd class="training__position" id="white-pieces"></dd>
+                        <dt class="training__side" id="black-side">Чёрные · бот</dt>
+                        <dd class="training__position" id="black-pieces"></dd>
+                    </dl>
+                    <div class="position-dialog__actions">
+                        <button class="button button--with-icon position-dialog__cancel" id="position-cancel" type="button" hidden>
+                            <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24">
+                                <path d="M19 12H5m7-7-7 7 7 7" />
+                            </svg>
+                            Отмена
+                        </button>
+                        <button class="button button--primary button--with-icon position-dialog__close" type="button" autofocus>
+                            <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24">
+                                <path id="position-action-icon" d="m6 6 12 12M18 6 6 18" />
+                            </svg>
+                            <span id="position-action-label">Закрыть</span>
+                        </button>
+                    </div>
+                </dialog>
+
+                <section id="play" aria-labelledby="turn" hidden>
+                    <div class="training__turn-status" id="turn-status" role="status" aria-atomic="true">
+                        <h1 class="training__heading" id="turn">Ваш ход</h1>
+                        <p class="training__bot-move" id="bot-move" hidden></p>
+                    </div>
+
+                    <form class="move-form" id="move-form" novalidate>
+                        <label class="move-form__label" for="move">Введите ход</label>
+                        <div class="move-form__controls">
+                            <input class="form-control move-form__input" id="move" type="text" maxlength="12"
+                                spellcheck="false" autocomplete="off" autocapitalize="off" enterkeyhint="go"
+                                aria-describedby="move-hint move-error">
+                            <button class="button button--primary button--with-icon move-form__submit" id="submit-move" type="submit">
+                                <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg>
+                                Сыграть
+                            </button>
+                        </div>
+                        <p class="move-form__hint" id="move-hint">
+                            Латиницей, например <code class="move-form__example">Qd4</code> или <code class="move-form__example">Kc2</code>.
+                        </p>
+                        <p id="move-error" class="move-form__error" role="alert"></p>
+                    </form>
+
+                    <section class="training__history block-reveal block-reveal--on-scroll" id="move-history" aria-labelledby="history-heading" hidden>
+                        <h2 class="training__history-heading" id="history-heading">Ходы партии</h2>
+                        <ol class="training__move-list" id="move-list" role="list" tabindex="0"
+                            aria-labelledby="history-heading" aria-live="polite"></ol>
+                    </section>
+
+                    <div class="game-result" id="result-actions" hidden>
+                        <div class="game-result__review" id="result-review">
+                            <section class="replay" aria-labelledby="replay-heading">
+                                <h2 class="replay__heading" id="replay-heading">Просмотр партии</h2>
+                                <p class="replay__status" id="replay-status" role="status"></p>
+                                <table class="replay__board replay__board--full" aria-label="Позиция на доске, игровая зона выделена цветом и контуром"><tbody id="replay-board"></tbody></table>
+                                <div class="replay__controls">
+                                    <button class="button button--with-icon replay__step replay__step--jump" id="replay-start" type="button"
+                                        aria-label="В начало партии" title="В начало партии">
+                                        <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5v14m14-14L9 12l10 7" /></svg>
+                                    </button>
+                                    <button class="button button--with-icon replay__step" id="replay-back" type="button">
+                                        <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6" /></svg>
+                                        Назад
+                                    </button>
+                                    <button class="button button--with-icon replay__step" id="replay-forward" type="button">
+                                        <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6" /></svg>
+                                        Вперёд
+                                    </button>
+                                    <button class="button button--with-icon replay__step replay__step--jump" id="replay-end" type="button"
+                                        aria-label="В конец партии" title="В конец партии">
+                                        <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7" /></svg>
+                                    </button>
+                                </div>
+                            </section>
+                            <div class="game-result__details" id="result-details">
+                                <div class="game-result__actions">
+                                    <button class="button button--primary button--with-icon game-result__action" id="next" type="button">
+                                        <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h13m-5-5 5 5-5 5m8-11v12" /></svg>
+                                        Следующая позиция
+                                    </button>
+                                    <button class="button button--with-icon game-result__action" id="restart" type="button">
+                                        <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 5v6h6" /></svg>
+                                        Начать заново
+                                    </button>
+                                    <button class="button game-result__action copy-button" id="copy" type="button">
+                                        <span class="copy-button__label">
+                                            <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24">
+                                                <rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+                                            </svg>
+                                            Скопировать партию
+                                        </span>
+                                        <span class="copy-button__feedback">
+                                            <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg>
+                                            Скопировано
+                                        </span>
+                                    </button>
+                                </div>
+                                <p id="copy-status" class="game-result__message" role="status"></p>
+                                <div id="copy-fallback" class="field game-result__fallback" hidden>
+                                    <label class="field__label" for="pgn">Запись партии (PGN)</label>
+                                    <textarea class="form-control form-control--multiline game-result__pgn" id="pgn"
+                                        rows="6" readonly></textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+        <div class="training__footer-actions" hidden>
+            <button class="button button--with-icon training__position-trigger" id="show-position" type="button"
+                aria-haspopup="dialog" aria-controls="setup">
+                <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z" /><circle cx="12" cy="12" r="2.5" />
+                </svg>
+                Показать стартовую позицию
+            </button>
+            <button class="button button--with-icon training__board-trigger" id="show-board" type="button"
+                aria-haspopup="dialog" aria-controls="board-dialog">
+                <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24">
+                    <rect x="3" y="3" width="18" height="18" rx="1" />
+                    <path d="M3 9h18M3 15h18M9 3v18m6-18v18" />
+                </svg>
+                Показать доску
+            </button>
+            <button class="button button--with-icon button--danger training__solution-trigger" id="show-solution" type="button"
+                aria-haspopup="dialog" aria-controls="solution-dialog">
+                <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M9 18h6m-5 4h4m-2-20a7 7 0 0 0-4 12.75c.7.48 1 1.25 1 2.25h6c0-1 .3-1.77 1-2.25A7 7 0 0 0 12 2Z" />
+                </svg>
+                Показать решение
+            </button>
+        </div>
+    </main>
+
+    <dialog class="position-dialog board-dialog" id="board-dialog" aria-labelledby="board-dialog-heading" closedby="any">
+        <h2 class="position-dialog__heading board-dialog__heading" id="board-dialog-heading">Текущая позиция</h2>
+        <p class="board-dialog__status" id="board-dialog-status" role="status"></p>
+        <table class="replay__board board-dialog__board" aria-label="Текущая позиция на доске">
+            <tbody id="current-board"></tbody>
+        </table>
+        <form class="position-dialog__actions" method="dialog">
+            <button class="button button--primary position-dialog__close board-dialog__close" type="submit" autofocus>
+                Закрыть
+            </button>
+        </form>
+    </dialog>
+</body>
+</html>

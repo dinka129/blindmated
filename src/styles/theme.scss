@@ -1,0 +1,75 @@
+@use "sass:list";
+
+$light-colors: (
+    background: #eae5da,
+    surface: #f0ebe0,
+    text: #30382f,
+    text-muted: #535a4e,
+    border: #7c8272,
+    border-subtle: #d2ccbf,
+    accent: #44604d,
+    accent-hover: #374f3e,
+    brand-mark: #44604d,
+    on-accent: #f5efe3,
+    focus: #4a6784,
+    danger: #8c3f46,
+    move-piece-dark: #27362d,
+    ambient-primary: #aabbab,
+    ambient-secondary: #d0b39f,
+    ambient-detail: #718978,
+);
+
+$dark-colors: (
+    background: #171c19,
+    surface: #212923,
+    text: #f6f2e8,
+    text-muted: #b4beb3,
+    border: #6d7d70,
+    border-subtle: #39463c,
+    accent: #a5c9af,
+    accent-hover: #b9dac2,
+    brand-mark: #53755f,
+    on-accent: #172b20,
+    focus: #a3c9f4,
+    danger: #ff9fa8,
+    move-piece-dark: #829486,
+    ambient-primary: #426f5b,
+    ambient-secondary: #485f8b,
+    ambient-detail: #a5c9af,
+);
+
+@mixin theme($scheme, $colors) {
+    color-scheme: $scheme;
+
+    @each $name, $color in $colors {
+        --color-#{$name}: #{$color};
+    }
+}
+
+$theme-transitions: ();
+@each $name, $color in $light-colors {
+    @property --color-#{$name} {
+        syntax: "<color>";
+        inherits: true;
+        initial-value: $color;
+    }
+
+    $theme-transitions: list.append($theme-transitions, (--color-#{$name} 0.2s ease), comma);
+}
+
+.page {
+    @include theme(light, $light-colors);
+
+    transition: $theme-transitions;
+
+    // Follow the system theme unless the user selected the light theme.
+    @media (prefers-color-scheme: dark) {
+        &:not(&--light) {
+            @include theme(dark, $dark-colors);
+        }
+    }
+
+    &--dark {
+        @include theme(dark, $dark-colors);
+    }
+}

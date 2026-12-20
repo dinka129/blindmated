@@ -1,0 +1,694 @@
+// Настройка упражнения, ввод ходов, ответы бота и итоговые действия.
+import { createGame, createPieceGame, generateExercise, generatePieceExercise } from "./game.js";
+import { pieceSymbols, renderBoard } from "./board.js";
+import { setupReplay } from "./replay.js";
+
+const resultLabels = {
+    mate: "Победа — мат",
+    capture: "Победа — король взят",
+    stalemate: "Ничья — пат",
+    material: "Ничья — недостаточно фигур для мата",
+    repetition: "Ничья — троекратное повторение",
+    "fifty-moves": "Ничья — правило 50 ходов",
+};
+// Даём пользователю время заметить модалку, даже если поиск закончился почти мгновенно.
+const minimumSolutionDialogDuration = 1200;
+const selectedTopicsStorageKey = "blindmated-selected-topics";
+const trainingPieces = {
+    "training-rook": { type: "r", name: "ладьёй" },
+    "training-bishop": { type: "b", name: "слоном" },
+    "training-queen": { type: "q", name: "ферзём" },
+    "training-knight": { type: "n", name: "конём" },
+};
+const exerciseOptions = {
+    "queen-1": { pieceType: "q", pieceCount: 1 },
+    "queen-2": { pieceType: "q", pieceCount: 2 },
+    "rook-1": { pieceType: "r", pieceCount: 1 },
+    "rook-2": { pieceType: "r", pieceCount: 2 },
+};
+
+export function setupTraining() {
+    const settings = document.getElementById("training-settings");
+    const training = settings.closest(".training");
+    const exercisePanel = document.getElementById("training-exercise");
+    const topicPicker = document.getElementById("endgame");
+    const topicSummary = document.getElementById("topic-open");
+    const topicClose = document.getElementById("topic-close");
+    const topicSelection = document.getElementById("endgame-selection");
+    const selectedTopic = document.getElementById("selected-topic");
+    const colorSelect = document.getElementById("color");
+    const modeSelect = document.getElementById("mode");
+    const selectedMode = document.getElementById("selected-mode");
+    const difficultySelect = document.getElementById("difficulty");
+    const selectedDifficulty = document.getElementById("selected-difficulty");
+    const back = document.getElementById("training-back");
+    const zoneRange = document.getElementById("zone");
+    const setup = document.getElementById("setup");
+    const positionTopic = document.getElementById("position-topic");
+    const pieceInstructions = document.getElementById("piece-instructions");
+    const positionClose = setup.querySelector(".position-dialog__close");
+    const positionCancel = document.getElementById("position-cancel");
+    const positionActions = setup.querySelector(".position-dialog__actions");
+    const startTraining = settings.querySelector(".training__start");
+    const topicCount = startTraining.querySelector(".training__topic-count");
+    const footerActions = document.querySelector(".training__footer-actions");
+    const showPosition = document.getElementById("show-position");
+    const showSolution = document.getElementById("show-solution");
+    const solutionDialog = document.getElementById("solution-dialog");
+    const solutionContent = solutionDialog.querySelector(".solution-dialog__content");
+    const solutionLoader = solutionDialog.querySelector(".solution-dialog__loader");
+    const solutionHeading = document.getElementById("solution-heading");
+    const solutionDots = solutionDialog.querySelector(".solution-dialog__dots");
+    const solutionMessage = document.getElementById("solution-message");
+    const solutionClose = document.getElementById("solution-close");
+    const positionActionLabel = document.getElementById("position-action-label");
+    const positionActionIcon = document.getElementById("position-action-icon");
+    const whitePieces = document.getElementById("white-pieces");
+    const blackPieces = document.getElementById("black-pieces");
+    const blackSide = document.getElementById("black-side");
+    const moveHint = document.getElementById("move-hint");
+    const play = document.getElementById("play");
+    const moveHistory = document.getElementById("move-history");
+    const moveList = document.getElementById("move-list");
+    const turn = document.getElementById("turn");
+    const turnStatus = document.getElementById("turn-status");
+    const botMove = document.getElementById("bot-move");
+    const form = document.getElementById("move-form");
+    const input = document.getElementById("move");
+    const submit = document.getElementById("submit-move");
+    const error = document.getElementById("move-error");
+    const resultActions = document.getElementById("result-actions");
+    const resultDetails = document.getElementById("result-details");
+    const restart = document.getElementById("restart");
+    const next = document.getElementById("next");
+    const copy = document.getElementById("copy");
+    const copyButtons = [copy];
+    const copyStatus = document.getElementById("copy-status");
+    const copyFallback = document.getElementById("copy-fallback");
+    const pgnField = document.getElementById("pgn");
+    const showBoard = document.getElementById("show-board");
+    const boardDialog = document.getElementById("board-dialog");
+    const boardDialogClose = boardDialog.querySelector(".board-dialog__close");
+    const boardDialogStatus = document.getElementById("board-dialog-status");
+    const currentBoard = document.getElementById("current-board");
+
+    let exercise;
+    let previousTopic;
+    let botDifficulty;
+    let game;
+    let result;
+    let phase;
+    let botTimer;
+    let botWorker;
+    let copyTimer;
+    let solverWorker;
+    let isInitialPreview = false;
+    let isSolution = false;
+    let solutionMoveCount = 0;
+    const showReplay = setupReplay();
+
+    const cancelBotTurn = () => {
+        clearTimeout(botTimer);
+        botWorker?.terminate();
+        botWorker = null;
+    };
+
+    const returnToSettings = focusTarget => {
+        cancelBotTurn();
+        game = null;
+        phase = "settings";
+        exercisePanel.hidden = true;
+        settings.hidden = false;
+        training.classList.remove("training--finished");
+        footerActions.hidden = true;
+        focusTarget.focus();
+    };
+
+    // Состояние партии и ссылки на элементы интерфейса остаются локальными для тренировки.
+    const resetCopyButton = () => {
+        for (const button of copyButtons) button.classList.remove("copy-button--copied");
+        copyStatus.textContent = "";
+    };
+
+    const clearError = () => {
+        error.textContent = "";
+        input.removeAttribute("aria-invalid");
+        input.classList.remove("move-form__input--invalid");
+    };
+
+    const renderPositionPieces = (container, pieces, color) => {
+        const tokens = pieces.map(notation => {
+            const token = document.createElement("span");
+            token.className = `training__position-piece training__position-piece--${color}`;
+            token.textContent = notation;
+            return token;
+        });
+
+        container.replaceChildren(...tokens);
+    };
+
+    const showTurn = (notation = "") => {
+        const isBot = phase === "bot";
+        submit.disabled = isBot;
+        turn.textContent = isBot ? "Бот думает…" : notation
+            ? exercise.type === "piece-training" ? "Ваш последний ход" : "Бот сыграл"
+            : "Ваш ход";
+        turnStatus.classList.toggle("training__turn-status--bot", isBot || Boolean(notation));
+        botMove.textContent = notation;
+        botMove.hidden = !notation;
+        turn.classList.toggle("training__heading--thinking", isBot);
+    };
+
+    // Обновляет интерфейс после хода и завершает партию, если движок определил результат.
+    const showMove = move => {
+        const isWhite = move.color === "w";
+        const number = isWhite ? `${move.number}.` : `${move.number}…`;
+        const label = `${isWhite ? "Вы" : "Бот"} · ${number} ${move.notation}`;
+        const entry = document.createElement("li");
+        entry.className = "training__move";
+        entry.dataset.replayStep = String(moveList.children.length);
+        const moveButton = document.createElement("button");
+        moveButton.className = "training__move-button";
+        moveButton.type = "button";
+        const moveLabel = document.createElement("span");
+        moveLabel.className = "training__move-label";
+        moveLabel.textContent = label;
+        const movePiece = document.createElement("span");
+        movePiece.classList.add("training__move-piece", `training__move-piece--${move.color === "w" ? "white" : "black"}`);
+        movePiece.setAttribute("aria-hidden", "true");
+        movePiece.textContent = pieceSymbols[move.piece];
+        const moveTrailing = document.createElement("span");
+        moveTrailing.className = "training__move-trailing";
+        moveTrailing.append(movePiece);
+
+        const status = move.result === "capture" ? "capture"
+            : move.notation.endsWith("#") ? "mate" : move.notation.endsWith("+") ? "check" : null;
+        if (status) {
+            const alert = document.createElement("span");
+            alert.classList.add("training__move-alert", `training__move-alert--${status}`);
+            const alertLabel = document.createElement("span");
+            alertLabel.textContent = status === "capture" ? "Взятие" : status === "mate" ? "Мат" : "Шах";
+            const alertKing = document.createElement("span");
+            alertKing.classList.add("training__move-alert-king", "training__move-alert-king--black");
+            alertKing.setAttribute("aria-hidden", "true");
+            alertKing.textContent = pieceSymbols.k;
+            alert.append(alertLabel, alertKing);
+            moveTrailing.append(alert);
+        }
+
+        moveButton.append(moveLabel, moveTrailing);
+        entry.append(moveButton);
+        // До конца игры скрываем ходы игрока, чтобы сохранить режим тренировки вслепую.
+        entry.hidden = isWhite;
+        if (!isWhite) moveHistory.hidden = false;
+        moveList.append(entry);
+        moveList.scrollTop = moveList.scrollHeight;
+
+        if (!move.result) {
+            phase = isWhite && exercise.type !== "piece-training" ? "bot" : "white";
+            showTurn(isWhite && exercise.type !== "piece-training" ? "" : move.notation);
+            return;
+        }
+
+        phase = "finished";
+        training.classList.add("training--finished");
+        result = move.result;
+        turn.textContent = isSolution
+            ? `Решение: ${result === "capture" ? "взятие" : "мат"} за ${solutionMoveCount} ${solutionMoveCount === 1 ? "ход" : solutionMoveCount < 5 ? "хода" : "ходов"}`
+            : resultLabels[result];
+        turnStatus.classList.remove("training__turn-status--bot");
+        botMove.hidden = true;
+        turn.classList.remove("training__heading--thinking");
+        moveHistory.hidden = false;
+        for (const moveEntry of moveList.children) moveEntry.hidden = false;
+        if (setup.open) setup.close();
+        footerActions.hidden = true;
+        form.hidden = true;
+        showReplay(game.getReplay(result));
+        resultDetails.prepend(turnStatus, moveHistory);
+        moveHistory.classList.add("training__history--review");
+        resultActions.hidden = false;
+        next.focus();
+        next.classList.add("game-result__action--programmatic-focus");
+    };
+
+    const openPosition = (preview = false) => {
+        isInitialPreview = preview;
+        positionCancel.hidden = !preview;
+        positionActions.classList.toggle("position-dialog__actions--preview", preview);
+        // В первом просмотре закрытие снаружи и по Escape запрещено; остаётся кнопка «Начать».
+        setup.setAttribute("closedby", preview ? "none" : "any");
+        positionActionLabel.textContent = preview ? "Начать" : "Закрыть";
+        positionActionIcon.setAttribute("d", preview ? "m8 5 12 7-12 7Z" : "m6 6 12 12M18 6 6 18");
+        setup.showModal();
+        positionClose.focus();
+        positionClose.classList.add("position-dialog__close--programmatic-focus");
+    };
+
+    const startGame = (position, { preview = true } = {}) => {
+        cancelBotTurn();
+        exercise = position;
+        const isPieceTraining = exercise.type === "piece-training";
+        const pieceLetter = isPieceTraining ? exercise.pieceType.toUpperCase() : "";
+        game = isPieceTraining ? createPieceGame(exercise) : createGame(exercise);
+        selectedDifficulty.hidden = isPieceTraining;
+        pieceInstructions.hidden = !isPieceTraining;
+        if (isPieceTraining) {
+            const piece = Object.values(trainingPieces).find(item => item.type === exercise.pieceType);
+            pieceInstructions.textContent = `Ходите ${piece.name} внутри зоны и возьмите неподвижного короля.`;
+        }
+        showSolution.hidden = false;
+        for (const button of copyButtons) button.hidden = isPieceTraining;
+        blackSide.textContent = isPieceTraining ? "Чёрные · цель" : "Чёрные · бот";
+        moveHint.textContent = isPieceTraining
+            ? `Латиницей, например ${pieceLetter}a3. Для взятия короля введите ${pieceLetter}xa3.`
+            : "Латиницей, например Qd4 или Kc2.";
+        phase = "white";
+        isSolution = false;
+        solutionMoveCount = 0;
+        positionTopic.textContent = selectedTopic.textContent;
+        zoneRange.textContent = position.label;
+        const whitePosition = isPieceTraining
+            ? [`${pieceLetter}${position.whitePieces[0]}`]
+            : [`K${position.whiteKing}`, ...position.whitePieces.map(square => `${position.pieceType.toUpperCase()}${square}`)];
+        renderPositionPieces(whitePieces, whitePosition, "white");
+        renderPositionPieces(blackPieces, [`K${position.blackKing}`], "black");
+        settings.hidden = true;
+        training.classList.remove("training--finished");
+        exercisePanel.hidden = false;
+        footerActions.hidden = false;
+        input.value = "";
+        clearError();
+        showTurn();
+        moveHistory.hidden = true;
+        if (moveHistory.classList.contains("training__history--review")) {
+            resultActions.before(moveHistory);
+            moveHistory.classList.remove("training__history--review");
+        }
+        form.before(turnStatus);
+        moveList.replaceChildren();
+        const initialEntry = document.createElement("li");
+        initialEntry.className = "training__move";
+        initialEntry.dataset.replayStep = "0";
+        const initialButton = document.createElement("button");
+        initialButton.className = "training__move-button";
+        initialButton.type = "button";
+        const initialLabel = document.createElement("span");
+        initialLabel.className = "training__move-label";
+        initialLabel.textContent = "Исходная позиция";
+        initialButton.append(initialLabel);
+        initialEntry.append(initialButton);
+        moveList.append(initialEntry);
+        resultActions.hidden = true;
+        clearTimeout(copyTimer);
+        resetCopyButton();
+        copyFallback.hidden = true;
+        form.hidden = false;
+        play.hidden = false;
+        if (preview) openPosition(true);
+        else input.focus();
+    };
+
+    for (const select of [colorSelect, modeSelect, difficultySelect]) {
+        const storageKey = `blindmated-${select.id}`;
+        try {
+            const savedValue = sessionStorage.getItem(storageKey);
+            const savedOption = [...select.options].find(option => option.value === savedValue && !option.disabled);
+            if (savedOption) select.value = savedOption.value;
+        } catch (error) {
+            console.warn(`Could not restore ${select.id} from session storage.`, error);
+        }
+
+        select.addEventListener("change", () => {
+            try {
+                sessionStorage.setItem(storageKey, select.value);
+            } catch (error) {
+                console.warn(`Could not save ${select.id} to session storage.`, error);
+            }
+        });
+    }
+
+    const getSelectedTopics = () => [...topicPicker.querySelectorAll("input:checked")];
+    const getTopicLabel = topic => topic.nextElementSibling.textContent;
+    const isEndgame = topic => Boolean(topic.closest("[data-endgame]"));
+
+    const updateTopicSelection = () => {
+        const topics = getSelectedTopics();
+        topicSelection.textContent = topics.length === 1
+            ? getTopicLabel(topics[0])
+            : topics.length ? `Выбрано тем: ${topics.length}` : "Выберите темы";
+        topicCount.textContent = topics.length;
+        startTraining.disabled = topics.length === 0;
+    };
+
+    try {
+        const storedTopics = sessionStorage.getItem(selectedTopicsStorageKey);
+        if (storedTopics !== null) {
+            const selectedTopics = JSON.parse(storedTopics);
+            if (Array.isArray(selectedTopics) && selectedTopics.every(topic => typeof topic === "string")) {
+                for (const input of topicPicker.querySelectorAll('input[name="topic"]')) {
+                    input.checked = selectedTopics.includes(input.value);
+                }
+            }
+        }
+    } catch (error) {
+        console.warn("Could not restore selected topics from session storage.", error);
+    }
+
+    let selectedTopics = getSelectedTopics().map(topic => topic.value);
+
+    updateTopicSelection();
+    topicSummary.addEventListener("click", () => {
+        topicPicker.showModal();
+        topicClose.focus();
+        topicClose.classList.add("position-dialog__close--programmatic-focus");
+    });
+    topicClose.addEventListener("blur", () => {
+        topicClose.classList.remove("position-dialog__close--programmatic-focus");
+    });
+    topicClose.addEventListener("click", () => {
+        selectedTopics = getSelectedTopics().map(topic => topic.value);
+        updateTopicSelection();
+        try {
+            sessionStorage.setItem(selectedTopicsStorageKey, JSON.stringify(selectedTopics));
+        } catch (error) {
+            console.warn("Could not save selected topics to session storage.", error);
+        }
+        topicPicker.close();
+    });
+    topicPicker.addEventListener("close", () => {
+        for (const input of topicPicker.querySelectorAll('input[name="topic"]')) {
+            input.checked = selectedTopics.includes(input.value);
+        }
+    });
+    topicPicker.addEventListener("click", event => {
+        if (event.target !== topicPicker) return;
+
+        const { left, right, top, bottom } = topicPicker.getBoundingClientRect();
+        const outside = event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+        if (outside) topicPicker.close();
+    });
+    for (const name of ["color", "mode", "difficulty"]) {
+        const help = document.getElementById(`${name}-help`);
+        const dialog = document.getElementById(`${name}-dialog`);
+        const close = dialog.querySelector(".position-dialog__close");
+        help.addEventListener("click", () => {
+            dialog.showModal();
+            close.focus();
+            close.classList.add("position-dialog__close--programmatic-focus");
+        });
+        close.addEventListener("blur", () => {
+            close.classList.remove("position-dialog__close--programmatic-focus");
+        });
+        dialog.addEventListener("click", event => {
+            if (event.target !== dialog) return;
+
+            const { left, right, top, bottom } = dialog.getBoundingClientRect();
+            const outside = event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+            if (outside) dialog.close();
+        });
+    }
+
+    const startRandomExercise = previousExercise => {
+        const topics = getSelectedTopics();
+        if (topics.length === 0) return;
+
+        const candidates = topics.length > 1 ? topics.filter(topic => topic.value !== previousTopic) : topics;
+        const topic = candidates[Math.floor(Math.random() * candidates.length)];
+        const trainingPiece = trainingPieces[topic.value];
+        const isPieceTraining = Boolean(trainingPiece);
+        const createPosition = () => {
+            if (isPieceTraining) return generatePieceExercise(trainingPiece.type);
+            const { pieceType, pieceCount } = exerciseOptions[topic.value];
+            return generateExercise(pieceType, pieceCount);
+        };
+        let position = createPosition();
+        while (previousExercise && (isPieceTraining
+            ? previousExercise.type === position.type && previousExercise.pieceType === position.pieceType
+                && previousExercise.whitePieces[0] === position.whitePieces[0]
+                && previousExercise.blackKing === position.blackKing && previousExercise.label === position.label
+            : position.fen === previousExercise.fen)) position = createPosition();
+
+        previousTopic = topic.value;
+        selectedTopic.textContent = `${isPieceTraining ? "Тренировка" : "Эндшпиль"} — ${getTopicLabel(topic)}`;
+        selectedMode.textContent = modeSelect.selectedOptions[0].label;
+        botDifficulty = isEndgame(topic) ? "maximum" : difficultySelect.value;
+        const difficultyLabel = [...difficultySelect.options].find(option => option.value === botDifficulty).label;
+        selectedDifficulty.textContent = `Сложность бота — ${difficultyLabel}`;
+        startGame(position);
+    };
+
+    settings.addEventListener("submit", event => {
+        event.preventDefault();
+        startRandomExercise();
+    });
+
+    showPosition.addEventListener("click", () => openPosition());
+
+    showBoard.addEventListener("click", () => {
+        if (!game) return;
+
+        const position = game.getCurrentPosition();
+        renderBoard(currentBoard, position);
+        boardDialogStatus.textContent = position.checkedKing
+            ? `Шах ${position.turn === "w" ? "белому" : "чёрному"} королю`
+            : `Ход ${position.turn === "w" ? "белых" : "чёрных"}`;
+        boardDialog.showModal();
+        boardDialogClose.focus();
+        boardDialogClose.classList.add("board-dialog__close--programmatic-focus");
+    });
+
+    boardDialogClose.addEventListener("blur", () => {
+        boardDialogClose.classList.remove("board-dialog__close--programmatic-focus");
+    });
+
+    boardDialog.addEventListener("click", event => {
+        if (event.target !== boardDialog) return;
+
+        const { left, right, top, bottom } = boardDialog.getBoundingClientRect();
+        const outside = event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+        if (outside && boardDialog.open) boardDialog.close();
+    });
+
+    boardDialog.addEventListener("close", () => {
+        if (phase === "white" || phase === "bot") input.focus();
+    });
+
+    const showSolutionError = message => {
+        solutionContent.setAttribute("aria-busy", "false");
+        solutionLoader.hidden = true;
+        solutionHeading.textContent = "Не удалось найти решение";
+        solutionMessage.textContent = message;
+        solutionMessage.hidden = false;
+        solutionClose.hidden = false;
+        solutionClose.focus();
+    };
+
+    const revealSolution = moves => {
+        startGame(exercise, { preview: false });
+        isSolution = true;
+        solutionMoveCount = exercise.type === "piece-training" ? moves.length : Math.ceil(moves.length / 2);
+
+        for (const solutionMove of moves) {
+            const move = game.playSolutionMove(solutionMove);
+            if (!move) throw new Error("Линия решения содержит недопустимый ход.");
+            showMove(move);
+        }
+    };
+
+    showSolution.addEventListener("click", () => {
+        if (!exercise || solverWorker) return;
+
+        const searchStartedAt = performance.now();
+        solutionHeading.replaceChildren(document.createTextNode("Бот решает"), solutionDots);
+        solutionMessage.hidden = true;
+        solutionClose.hidden = true;
+        solutionLoader.hidden = false;
+        solutionContent.setAttribute("aria-busy", "true");
+        solutionDialog.showModal();
+        solutionHeading.focus();
+        showSolution.disabled = true;
+
+        let worker;
+        try {
+            worker = new Worker(new URL("./solution-worker.js", import.meta.url), { type: "module" });
+        } catch {
+            showSolution.disabled = false;
+            showSolutionError("Не удалось запустить поиск решения.");
+            return;
+        }
+        solverWorker = worker;
+
+        const finishSearch = () => {
+            worker.terminate();
+            if (solverWorker === worker) solverWorker = null;
+            showSolution.disabled = false;
+        };
+
+        worker.addEventListener("message", event => {
+            finishSearch();
+            const { status, moves } = event.data;
+            const remainingDuration = Math.max(0, minimumSolutionDialogDuration - (performance.now() - searchStartedAt));
+
+            setTimeout(() => {
+                if (status === "found") {
+                    solutionContent.setAttribute("aria-busy", "false");
+                    solutionDialog.close();
+                    try {
+                        revealSolution(moves);
+                    } catch (error) {
+                        showSolutionError(error.message);
+                        solutionDialog.showModal();
+                    }
+                    return;
+                }
+
+                const message = exercise.type === "piece-training"
+                    ? "Не удалось найти путь к королю."
+                    : status === "not-found"
+                    ? "Не удалось подтвердить форсированный мат в пределах глубины поиска."
+                    : "Поиск не успел подтвердить форсированный мат. Попробуйте ещё раз.";
+                showSolutionError(message);
+            }, remainingDuration);
+        });
+
+        worker.addEventListener("error", () => {
+            finishSearch();
+            const remainingDuration = Math.max(0, minimumSolutionDialogDuration - (performance.now() - searchStartedAt));
+            setTimeout(() => showSolutionError("Во время поиска произошла ошибка."), remainingDuration);
+        });
+
+        worker.postMessage(exercise.type === "piece-training"
+            ? { exercise }
+            : { fen: exercise.fen, zone: exercise.zone });
+    });
+
+    solutionClose.addEventListener("click", () => solutionDialog.close());
+
+    positionClose.addEventListener("click", () => {
+        if (isInitialPreview) {
+            setup.setAttribute("closedby", "any");
+        }
+        if (setup.open) setup.close();
+    });
+
+    positionCancel.addEventListener("click", () => {
+        if (!isInitialPreview) return;
+
+        isInitialPreview = false;
+        setup.setAttribute("closedby", "any");
+        if (setup.open) setup.close();
+        returnToSettings(startTraining);
+    });
+
+    positionClose.addEventListener("blur", () => {
+        positionClose.classList.remove("position-dialog__close--programmatic-focus");
+    });
+
+    setup.addEventListener("close", () => {
+        isInitialPreview = false;
+        // Фокусируем поле после завершения закрытия нативного диалога и возврата фокуса браузером.
+        setTimeout(() => {
+            if (!setup.open && (phase === "white" || phase === "bot")) input.focus();
+        }, 0);
+    });
+
+    setup.addEventListener("cancel", event => {
+        if (isInitialPreview) event.preventDefault();
+    });
+
+    setup.addEventListener("click", event => {
+        if (isInitialPreview || event.target !== setup) return;
+
+        const { left, right, top, bottom } = setup.getBoundingClientRect();
+        const outside = event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+        if (outside) setup.close();
+    });
+
+    back.addEventListener("click", () => returnToSettings(topicSummary));
+
+    const scheduleBotTurn = () => {
+        let defense;
+        // Search during the existing pause and fall back if the worker misses it.
+        botTimer = setTimeout(() => {
+            cancelBotTurn();
+            const move = defense && game.playSolutionMove(defense);
+            showMove(move ?? game.playBot());
+        }, 450);
+
+        if (botDifficulty !== "maximum") return;
+
+        try {
+            botWorker = new Worker(new URL("./solution-worker.js", import.meta.url), { type: "module" });
+        } catch {
+            return;
+        }
+
+        const worker = botWorker;
+        worker.addEventListener("message", event => {
+            if (botWorker === worker) defense = event.data.move;
+        }, { once: true });
+        worker.postMessage({ fen: exercise.fen, zone: exercise.zone, history: game.getMoveHistory() });
+    };
+
+    form.addEventListener("submit", event => {
+        event.preventDefault();
+        if (phase !== "white") return;
+
+        const notation = input.value.trim();
+        const move = game.playWhite(notation);
+        input.focus();
+
+        if (!move) {
+            error.textContent = notation ? "Недопустимый ход. Проверьте нотацию и границы зоны." : "Введите ход.";
+            input.setAttribute("aria-invalid", "true");
+            input.classList.add("move-form__input--invalid");
+            return;
+        }
+
+        input.value = "";
+        clearError();
+        showMove(move);
+
+        if (phase === "bot") scheduleBotTurn();
+    });
+
+    input.addEventListener("input", clearError);
+    const restartExercise = () => startGame(exercise, { preview: false });
+    restart.addEventListener("click", restartExercise);
+
+    const startNextExercise = () => startRandomExercise(exercise);
+
+    next.addEventListener("blur", () => next.classList.remove("game-result__action--programmatic-focus"));
+    next.addEventListener("click", startNextExercise);
+
+    // Копируем PGN; если Clipboard API недоступен, показываем текст в запасном поле.
+    const copyParty = async () => {
+        const completedGame = game;
+        const pgn = completedGame.getPgn(result);
+
+        try {
+            await navigator.clipboard.writeText(pgn);
+            if (game !== completedGame) return;
+
+            copyFallback.hidden = true;
+            clearTimeout(copyTimer);
+            for (const button of copyButtons) button.classList.add("copy-button--copied");
+            copyStatus.textContent = "";
+            copyTimer = setTimeout(resetCopyButton, 2200);
+        } catch {
+            if (game !== completedGame) return;
+
+            clearTimeout(copyTimer);
+            resetCopyButton();
+            copyStatus.textContent = "Запись можно скопировать из поля ниже.";
+            copyFallback.hidden = false;
+            pgnField.value = pgn;
+            pgnField.select();
+            pgnField.focus();
+        }
+    };
+
+    for (const button of copyButtons) button.addEventListener("click", copyParty);
+}
+
