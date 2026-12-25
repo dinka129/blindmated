@@ -21,6 +21,7 @@ const trainingPieces = {
     "training-knight": { type: "n", name: "конём" },
 };
 const exerciseOptions = {
+    "pawn-1": { pieceType: "p", pieceCount: 1 },
     "queen-1": { pieceType: "q", pieceCount: 1 },
     "queen-2": { pieceType: "q", pieceCount: 2 },
     "rook-1": { pieceType: "r", pieceCount: 1 },
@@ -34,6 +35,7 @@ export function setupTraining() {
     const topicPicker = document.getElementById("endgame");
     const topicSummary = document.getElementById("topic-open");
     const topicClose = document.getElementById("topic-close");
+    const dialogTopicCount = document.getElementById("topic-dialog-count");
     const topicSelection = document.getElementById("endgame-selection");
     const selectedTopic = document.getElementById("selected-topic");
     const colorSelect = document.getElementById("color");
@@ -198,9 +200,7 @@ export function setupTraining() {
 
         moveButton.append(moveLabel, moveTrailing);
         entry.append(moveButton);
-        // До конца игры скрываем ходы игрока, чтобы сохранить режим тренировки вслепую.
-        entry.hidden = isWhite;
-        if (!isWhite) moveHistory.hidden = false;
+        moveHistory.hidden = false;
         moveList.append(entry);
         moveList.scrollTop = moveList.scrollHeight;
 
@@ -219,8 +219,6 @@ export function setupTraining() {
         turnStatus.classList.remove("training__turn-status--bot");
         botMove.hidden = true;
         turn.classList.remove("training__heading--thinking");
-        moveHistory.hidden = false;
-        for (const moveEntry of moveList.children) moveEntry.hidden = false;
         if (setup.open) setup.close();
         footerActions.hidden = true;
         form.hidden = true;
@@ -252,7 +250,11 @@ export function setupTraining() {
         const pieceLetter = isPieceTraining ? exercise.pieceType.toUpperCase() : "";
         game = isPieceTraining ? createPieceGame(exercise) : createGame(exercise);
         selectedDifficulty.hidden = isPieceTraining;
-        pieceInstructions.hidden = !isPieceTraining;
+        const isPawnEndgame = position.pieceType === "p";
+        pieceInstructions.hidden = !isPieceTraining && !isPawnEndgame;
+        if (isPawnEndgame) {
+            pieceInstructions.textContent = "Превратите пешку в ферзя или ладью и поставьте мат. При выборе слона или коня партия закончится вничью.";
+        }
         if (isPieceTraining) {
             const piece = Object.values(trainingPieces).find(item => item.type === exercise.pieceType);
             pieceInstructions.textContent = `Ходите ${piece.name} внутри зоны и возьмите неподвижного короля.`;
@@ -262,6 +264,8 @@ export function setupTraining() {
         blackSide.textContent = isPieceTraining ? "Чёрные · цель" : "Чёрные · бот";
         moveHint.textContent = isPieceTraining
             ? `Латиницей, например ${pieceLetter}a3. Для взятия короля введите ${pieceLetter}xa3.`
+            : isPawnEndgame
+            ? `Например, ${position.whitePieces[0][0]}8=Q. Ферзь — Q, ладья — R, слон — B, конь — N.`
             : "Латиницей, например Qd4 или Kc2.";
         phase = "white";
         isSolution = false;
@@ -270,7 +274,7 @@ export function setupTraining() {
         zoneRange.textContent = position.label;
         const whitePosition = isPieceTraining
             ? [`${pieceLetter}${position.whitePieces[0]}`]
-            : [`K${position.whiteKing}`, ...position.whitePieces.map(square => `${position.pieceType.toUpperCase()}${square}`)];
+            : [`K${position.whiteKing}`, ...position.whitePieces.map(square => `${isPawnEndgame ? "" : position.pieceType.toUpperCase()}${square}`)];
         renderPositionPieces(whitePieces, whitePosition, "white");
         renderPositionPieces(blackPieces, [`K${position.blackKing}`], "black");
         settings.hidden = true;
@@ -358,7 +362,12 @@ export function setupTraining() {
     let selectedTopics = getSelectedTopics().map(topic => topic.value);
 
     updateTopicSelection();
+    const updateDialogTopicCount = () => {
+        dialogTopicCount.textContent = `(${getSelectedTopics().length})`;
+    };
+    topicPicker.addEventListener("change", updateDialogTopicCount);
     topicSummary.addEventListener("click", () => {
+        updateDialogTopicCount();
         topicPicker.showModal();
         topicClose.focus();
         topicClose.classList.add("position-dialog__close--programmatic-focus");

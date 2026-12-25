@@ -5,7 +5,7 @@ const maximumNodes = 1_500_000;
 const timeLimit = 8_000;
 const maximumDepth = 32;
 
-// Ищет кратчайший форсированный мат, соблюдая границы выбранной зоны.
+// Ищет кратчайший путь к мату, соблюдая границы выбранной зоны.
 export function solveMate(fen, zone) {
     return searchPosition(fen, zone);
 }
@@ -23,10 +23,13 @@ function searchPosition(fen, zone, history) {
     let nodes = 0;
     let bestMove = null;
     const drawScore = isDefense ? -1 : 0;
+    const positions = new Map();
+    const moveCache = new Map();
 
     const orderedMoves = moves => moves.map(move => {
         chess.move({ from: move.from, to: move.to, promotion: move.promotion });
-        const priority = (chess.inCheck() ? 100 : 0) + (move.captured ? 10 : 0);
+        const priority = (chess.inCheck() ? 100 : 0) + (move.captured ? 10 : 0)
+            + (move.promotion === "q" ? 20 : 0);
         chess.undo();
         return { move, priority };
     }).sort((left, right) => right.priority - left.priority).map(item => item.move);
@@ -37,7 +40,18 @@ function searchPosition(fen, zone, history) {
             throw new Error("search-limit");
         }
 
-        const moves = chess.moves({ verbose: true }).filter(move => zone.includes(move.to));
+        const placement = fen.includes("P") ? chess.fen().split(" ", 2).join(" ") : null;
+        if (placement && chess.isThreefoldRepetition()) return { score: drawScore, line: [] };
+        const key = placement && `${depth}:${placement}`;
+        const cached = key && positions.get(key);
+        if (cached && (cached.exact || cached.score >= beta && cached.lower || cached.score <= alpha && cached.upper)) {
+            return cached;
+        }
+        let moves = moveCache.get(placement);
+        if (!moves) {
+            moves = orderedMoves(chess.moves({ verbose: true }).filter(move => zone.includes(move.to)));
+            if (placement) moveCache.set(placement, moves);
+        }
         if (!moves.length) {
             if (!chess.inCheck()) return { score: drawScore, line: [] };
             return {
@@ -51,11 +65,13 @@ function searchPosition(fen, zone, history) {
         }
         if (!depth) return { score: 0, line: [] };
 
+        const lowerBound = alpha;
+        const upperBound = beta;
         const maximizing = chess.turn() === "w";
         let bestScore = maximizing ? -Infinity : Infinity;
         let bestLine = [];
 
-        for (const move of orderedMoves(moves)) {
+        for (const move of moves) {
             chess.move({ from: move.from, to: move.to, promotion: move.promotion });
             let child;
             try {
@@ -78,7 +94,16 @@ function searchPosition(fen, zone, history) {
             if (alpha >= beta) break;
         }
 
-        return { score: bestScore, line: bestLine };
+        const result = { score: bestScore, line: bestLine };
+        if (key) {
+            positions.set(key, {
+                ...result,
+                exact: bestScore > lowerBound && bestScore < upperBound,
+                lower: bestScore >= upperBound,
+                upper: bestScore <= lowerBound,
+            });
+        }
+        return result;
     };
 
     for (let depth = 1; depth <= maximumDepth; depth += 1) {
@@ -86,7 +111,7 @@ function searchPosition(fen, zone, history) {
             const result = search(depth, 0, -Infinity, Infinity);
             if (isDefense) {
                 bestMove = result.line[0] ?? null;
-                // A forced mate at this depth resolves the fastest win against the strongest defense.
+                // A forced win at this depth resolves the fastest win against the strongest defense.
                 if (Math.abs(result.score) >= mateScore - depth || !bestMove) break;
                 continue;
             }

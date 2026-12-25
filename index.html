@@ -40,48 +40,57 @@
                         </button>
                     </div>
                     <dialog class="position-dialog topic-picker__dialog" id="endgame" aria-labelledby="topic-dialog-heading">
-                        <h2 class="position-dialog__heading" id="topic-dialog-heading">Выберите темы</h2>
-                        <fieldset class="topic-picker__group">
-                            <legend class="topic-picker__legend">Тренировка</legend>
-                            <label class="topic-picker__option">
-                                <input class="topic-picker__input" type="checkbox" name="topic" value="training-rook" checked>
-                                <span>Ладья (♖)</span>
-                            </label>
-                            <label class="topic-picker__option">
-                                <input class="topic-picker__input" type="checkbox" name="topic" value="training-bishop">
-                                <span>Слон (♗)</span>
-                            </label>
-                            <label class="topic-picker__option">
-                                <input class="topic-picker__input" type="checkbox" name="topic" value="training-queen">
-                                <span>Ферзь (♕)</span>
-                            </label>
-                            <label class="topic-picker__option">
-                                <input class="topic-picker__input" type="checkbox" name="topic" value="training-knight">
-                                <span>Конь (♘)</span>
-                            </label>
-                        </fieldset>
-                        <fieldset class="topic-picker__group" data-endgame>
-                            <legend class="topic-picker__legend">Эндшпиль — Ферзь</legend>
-                            <label class="topic-picker__option">
-                                <input class="topic-picker__input" type="checkbox" name="topic" value="queen-1">
-                                <span>Король и ферзь против короля (♕)</span>
-                            </label>
-                            <label class="topic-picker__option">
-                                <input class="topic-picker__input" type="checkbox" name="topic" value="queen-2">
-                                <span>Король и два ферзя против короля (♕ ♕)</span>
-                            </label>
-                        </fieldset>
-                        <fieldset class="topic-picker__group" data-endgame>
-                            <legend class="topic-picker__legend">Эндшпиль — Ладья</legend>
-                            <label class="topic-picker__option">
-                                <input class="topic-picker__input" type="checkbox" name="topic" value="rook-1">
-                                <span>Король и ладья против короля (♖)</span>
-                            </label>
-                            <label class="topic-picker__option">
-                                <input class="topic-picker__input" type="checkbox" name="topic" value="rook-2">
-                                <span>Король и две ладьи против короля (♖ ♖)</span>
-                            </label>
-                        </fieldset>
+                        <h2 class="position-dialog__heading" id="topic-dialog-heading">Выберите темы <span id="topic-dialog-count" role="status"></span></h2>
+                        <div class="topic-picker__list">
+                            <fieldset class="topic-picker__group">
+                                <legend class="topic-picker__legend">Тренировка</legend>
+                                <label class="topic-picker__option">
+                                    <input class="topic-picker__input" type="checkbox" name="topic" value="training-rook" checked>
+                                    <span>Ладья (♖)</span>
+                                </label>
+                                <label class="topic-picker__option">
+                                    <input class="topic-picker__input" type="checkbox" name="topic" value="training-bishop">
+                                    <span>Слон (♗)</span>
+                                </label>
+                                <label class="topic-picker__option">
+                                    <input class="topic-picker__input" type="checkbox" name="topic" value="training-queen">
+                                    <span>Ферзь (♕)</span>
+                                </label>
+                                <label class="topic-picker__option">
+                                    <input class="topic-picker__input" type="checkbox" name="topic" value="training-knight">
+                                    <span>Конь (♘)</span>
+                                </label>
+                            </fieldset>
+                            <fieldset class="topic-picker__group" data-endgame>
+                                <legend class="topic-picker__legend">Эндшпиль — Ферзь</legend>
+                                <label class="topic-picker__option">
+                                    <input class="topic-picker__input" type="checkbox" name="topic" value="queen-1">
+                                    <span>Король и ферзь против короля (♕)</span>
+                                </label>
+                                <label class="topic-picker__option">
+                                    <input class="topic-picker__input" type="checkbox" name="topic" value="queen-2">
+                                    <span>Король и два ферзя против короля (♕ ♕)</span>
+                                </label>
+                            </fieldset>
+                            <fieldset class="topic-picker__group" data-endgame>
+                                <legend class="topic-picker__legend">Эндшпиль — Ладья</legend>
+                                <label class="topic-picker__option">
+                                    <input class="topic-picker__input" type="checkbox" name="topic" value="rook-1">
+                                    <span>Король и ладья против короля (♖)</span>
+                                </label>
+                                <label class="topic-picker__option">
+                                    <input class="topic-picker__input" type="checkbox" name="topic" value="rook-2">
+                                    <span>Король и две ладьи против короля (♖ ♖)</span>
+                                </label>
+                            </fieldset>
+                            <fieldset class="topic-picker__group" data-endgame>
+                                <legend class="topic-picker__legend">Эндшпиль — Пешка</legend>
+                                <label class="topic-picker__option">
+                                    <input class="topic-picker__input" type="checkbox" name="topic" value="pawn-1">
+                                    <span>Проведи пешку (♙)</span>
+                                </label>
+                            </fieldset>
+                        </div>
                         <button class="button button--primary position-dialog__close topic-picker__close" id="topic-close" type="button">Готово</button>
                     </dialog>
                 </div>

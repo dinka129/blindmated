@@ -1,11 +1,12 @@
 const pieceNames = {
+    p: { w: "Белая пешка", b: "Чёрная пешка" },
     k: { w: "Белый король", b: "Чёрный король" },
     q: { w: "Белый ферзь", b: "Чёрный ферзь" },
     r: { w: "Белая ладья", b: "Чёрная ладья" },
     b: { w: "Белый слон", b: "Чёрный слон" },
     n: { w: "Белый конь", b: "Чёрный конь" },
 };
-export const pieceSymbols = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞" };
+export const pieceSymbols = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 const boardStates = new WeakMap();
 const pieceMotions = new WeakMap();
 

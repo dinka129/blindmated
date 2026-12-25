@@ -1,4 +1,5 @@
 import { Chess } from "chess.js";
+import { randomPawnPosition } from "./pawn-positions.js";
 
 const files = "abcdefgh";
 const zoneOrigins = [
@@ -46,8 +47,8 @@ function getPositionView(chess, zone, notation = "") {
 }
 
 // Перебираем случайные расстановки, пока обе стороны не получат допустимую стартовую позицию.
-function generateZone() {
-    const { firstFile, firstRank, location } = zoneOrigins[Math.floor(Math.random() * zoneOrigins.length)];
+function generateZone(origin = zoneOrigins[Math.floor(Math.random() * zoneOrigins.length)]) {
+    const { firstFile, firstRank, location } = origin;
     const zone = Array.from({ length: 16 }, (_, index) => {
         return `${files[firstFile + index % 4]}${firstRank + Math.floor(index / 4)}`;
     });
@@ -56,6 +57,15 @@ function generateZone() {
 }
 
 export function generateExercise(pieceType = "q", pieceCount = 2) {
+    if (pieceType === "p") {
+        const area = generateZone(zoneOrigins[Math.random() < 0.5 ? 1 : 3]);
+        const position = randomPawnPosition();
+        const whiteKing = area.zone[position.white];
+        const blackKing = area.zone[position.black];
+        const whitePieces = [area.zone[position.pawn]];
+        const fen = createFen(whiteKing, whitePieces, blackKing, "w", pieceType);
+        return { ...area, fen, whiteKing, whitePieces, pieceType, blackKing };
+    }
     const { zone, label, location } = generateZone();
 
     while (true) {
@@ -177,9 +187,9 @@ export function createGame(exercise) {
         return null;
     };
 
-    const play = ({ from, to }) => {
+    const play = ({ from, to, promotion }) => {
         const number = chess.moveNumber();
-        const { san, color, piece } = chess.move({ from, to });
+        const { san, color, piece } = chess.move({ from, to, promotion });
         const result = getResult();
         const notation = result === "mate" ? san.replace(/\+$/, "#") : san;
 
