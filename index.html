@@ -233,19 +233,45 @@
                     </div>
 
                     <form class="move-form" id="move-form" novalidate>
-                        <label class="move-form__label" for="move">Введите ход</label>
-                        <div class="move-form__controls">
-                            <input class="form-control move-form__input" id="move" type="text" maxlength="12"
-                                spellcheck="false" autocomplete="off" autocapitalize="off" enterkeyhint="go"
-                                aria-describedby="move-hint move-error">
-                            <button class="button button--primary button--with-icon move-form__submit" id="submit-move" type="submit">
-                                <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg>
-                                Сыграть
-                            </button>
+                        <div id="text-controls">
+                            <label class="move-form__label" for="move">Введите ход</label>
+                            <div class="move-form__controls">
+                                <input class="form-control move-form__input" id="move" type="text" maxlength="12"
+                                    spellcheck="false" autocomplete="off" autocapitalize="off" enterkeyhint="go"
+                                    aria-describedby="move-hint move-error">
+                                <button class="button button--primary button--with-icon move-form__submit" id="submit-move" type="submit">
+                                    <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg>
+                                    Сыграть
+                                </button>
+                            </div>
+                            <p class="move-form__hint" id="move-hint">
+                                Латиницей, например <code class="move-form__example">Qd4</code> или <code class="move-form__example">Kc2</code>.
+                            </p>
                         </div>
-                        <p class="move-form__hint" id="move-hint">
-                            Латиницей, например <code class="move-form__example">Qd4</code> или <code class="move-form__example">Kc2</code>.
-                        </p>
+                        <div class="move-form__voice" id="voice-controls">
+                            <button class="button button--primary button--with-icon move-form__microphone" id="microphone"
+                                type="button" aria-describedby="voice-hint">
+                                <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24">
+                                    <rect x="9" y="3" width="6" height="12" rx="3" />
+                                    <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" />
+                                </svg>
+                                <span id="microphone-label">Включить микрофон</span>
+                            </button>
+                            <p class="move-form__hint" id="voice-hint">Например, «ферзь на дэ четыре» или «король цэ два».</p>
+                            <p class="move-form__status" id="voice-status" role="status"></p>
+                        </div>
+                        <div class="move-form__speech">
+                            <label class="move-form__speech-option">
+                                <input class="move-form__speech-input" id="voice-output" type="checkbox" disabled>
+                                Озвучивать ходы
+                            </label>
+                            <div class="move-form__volume" id="volume-controls">
+                                <label for="voice-volume">Громкость</label>
+                                <input class="move-form__slider" id="voice-volume" type="range" disabled min="0" max="100" value="100">
+                                <output class="move-form__volume-value" id="volume-value" for="voice-volume">100%</output>
+                            </div>
+                            <p class="move-form__speech-note" id="speech-note" hidden></p>
+                        </div>
                         <p id="move-error" class="move-form__error" role="alert"></p>
                     </form>
 

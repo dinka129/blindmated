@@ -759,6 +759,59 @@ p, h1, dl, dd {
     border-radius: 0.75rem;
     background: var(--color-background);
 
+    &__speech {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem 1.5rem;
+        padding-top: 0.5rem;
+        margin-top: 0.75rem;
+        border-top: 1px solid var(--color-border-subtle);
+        font-size: 0.875rem;
+    }
+
+    &__speech-option {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 2.75rem;
+        cursor: pointer;
+    }
+
+    &__speech-input, &__slider {
+        margin: 0;
+        accent-color: var(--color-accent);
+    }
+
+    &__speech-input {
+        width: 1.125rem;
+        height: 1.125rem;
+    }
+
+    &__volume {
+        display: flex;
+        align-items: center;
+        flex: 1 1 15rem;
+        gap: 0.5rem;
+    }
+
+    &__slider {
+        flex: 1;
+        min-width: 0;
+        min-height: 2.75rem;
+        cursor: pointer;
+    }
+
+    &__volume-value {
+        min-width: 4ch;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+
+    &__speech-note {
+        flex-basis: 100%;
+        color: var(--color-text-muted);
+    }
+
     &__label {
         font-size: 0.875rem;
         font-weight: 600;
@@ -784,6 +837,27 @@ p, h1, dl, dd {
 
     &__submit {
         padding-inline: 1rem;
+    }
+
+    &__voice {
+        margin-top: 0.75rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    &__microphone {
+        flex: 1 1 12rem;
+    }
+
+    &__voice &__hint, &__status {
+        flex-basis: 100%;
+        margin: 0;
+        font-size: 0.875rem;
+    }
+
+    &__status:empty {
+        display: none;
     }
 
     &__hint, &__error {

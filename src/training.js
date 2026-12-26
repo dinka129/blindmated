@@ -2,6 +2,7 @@
 import { createGame, createPieceGame, generateExercise, generatePieceExercise } from "./game.js";
 import { pieceSymbols, renderBoard } from "./board.js";
 import { setupReplay } from "./replay.js";
+import { Recognition, canSpeak, createVoice, describeMove, matchVoiceMove } from "./voice.js";
 
 const resultLabels = {
     mate: "Победа — мат",
@@ -77,6 +78,15 @@ export function setupTraining() {
     const botMove = document.getElementById("bot-move");
     const form = document.getElementById("move-form");
     const input = document.getElementById("move");
+    let microphoneEnabled = false;
+    const voiceOutput = document.getElementById("voice-output");
+    const speechNote = document.getElementById("speech-note");
+    const microphone = document.getElementById("microphone");
+    const microphoneLabel = document.getElementById("microphone-label");
+    const voiceStatus = document.getElementById("voice-status");
+    const voiceHint = document.getElementById("voice-hint");
+    const volume = document.getElementById("voice-volume");
+    const volumeValue = document.getElementById("volume-value");
     const submit = document.getElementById("submit-move");
     const error = document.getElementById("move-error");
     const resultActions = document.getElementById("result-actions");
@@ -108,6 +118,87 @@ export function setupTraining() {
     let isSolution = false;
     let solutionMoveCount = 0;
     const showReplay = setupReplay();
+    let pendingMoves = [];
+
+    const promptForMove = message => {
+        error.textContent = message;
+        if (voiceOutput.checked) voice.speakPrompt(message);
+    };
+
+    const voice = createVoice({
+        onSpeechStart: () => clearError(),
+        getVolume: () => volume.valueAsNumber / 100,
+        canListen: () => phase === "white" && !document.hidden && !setup.open && !boardDialog.open && !solutionDialog.open,
+        onStatus: (enabled, message) => {
+            microphoneEnabled = enabled;
+            input.disabled = enabled;
+            submit.disabled = enabled || phase === "bot";
+            voiceOutput.disabled = volume.disabled = !enabled || !canSpeak;
+            voiceHint.hidden = !enabled;
+            moveHint.hidden = enabled;
+            microphoneLabel.textContent = enabled ? "Выключить микрофон" : "Включить микрофон";
+            voiceStatus.textContent = message;
+        },
+        onError: message => {
+            error.textContent = message;
+        },
+        onPhrase: phrases => {
+            const moves = game.getLegalMoves();
+            const position = { ...game.getCurrentPosition(), explainMove: game.explainMove };
+            let reason;
+            for (const phrase of phrases) {
+                const matches = matchVoiceMove(phrase, moves, pendingMoves, position);
+                if (!matches) continue;
+                if (matches.reason) {
+                    reason ??= matches.reason;
+                    continue;
+                }
+                if (matches.length === 1) {
+                    submitMove(matches[0].san);
+                    return;
+                }
+
+                pendingMoves = matches;
+                promptForMove(matches.some(move => move.promotion)
+                    ? "В какую фигуру превратить пешку? Назовите фигуру или повторите ход полностью."
+                    : "С какого поля? Назовите его или повторите ход полностью.");
+                return;
+            }
+            promptForMove(reason ? "Ход невозможен. " + reason : "Не удалось распознать ход. Повторите его.");
+        },
+    });
+
+    const focusMoveControl = () => {
+        const control = microphoneEnabled ? microphone : input;
+        control.focus();
+        voice.listen();
+    };
+
+    microphone.disabled = !Recognition;
+    if (!Recognition || !canSpeak) {
+        speechNote.hidden = false;
+        speechNote.textContent = !Recognition && !canSpeak ? "Голосовые функции недоступны в этом браузере."
+            : !Recognition ? "Голосовой ввод недоступен в этом браузере." : "Озвучка недоступна в этом браузере.";
+    }
+
+    microphone.addEventListener("click", () => {
+        clearError();
+        pendingMoves = [];
+        if (microphoneEnabled) voice.reset();
+        else voice.toggle();
+    });
+    voiceOutput.addEventListener("change", () => {
+        if (!voiceOutput.checked) voice.cancelSpeech();
+    });
+    volume.addEventListener("input", () => {
+        volumeValue.value = `${volume.value}%`;
+        if (!volume.valueAsNumber) voice.cancelSpeech();
+    });
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden) voice.pause();
+        else voice.listen();
+    });
+    window.addEventListener("pagehide", () => voice.reset());
 
     const cancelBotTurn = () => {
         clearTimeout(botTimer);
@@ -116,6 +207,7 @@ export function setupTraining() {
     };
 
     const returnToSettings = focusTarget => {
+        voice.reset();
         cancelBotTurn();
         game = null;
         phase = "settings";
@@ -151,7 +243,7 @@ export function setupTraining() {
 
     const showTurn = (notation = "") => {
         const isBot = phase === "bot";
-        submit.disabled = isBot;
+        submit.disabled = isBot || microphoneEnabled;
         turn.textContent = isBot ? "Бот думает…" : notation
             ? exercise.type === "piece-training" ? "Ваш последний ход" : "Бот сыграл"
             : "Ваш ход";
@@ -159,6 +251,8 @@ export function setupTraining() {
         botMove.textContent = notation;
         botMove.hidden = !notation;
         turn.classList.toggle("training__heading--thinking", isBot);
+        if (isBot) voiceStatus.textContent = "";
+        else voice.listen();
     };
 
     // Обновляет интерфейс после хода и завершает партию, если движок определил результат.
@@ -203,14 +297,15 @@ export function setupTraining() {
         moveHistory.hidden = false;
         moveList.append(entry);
         moveList.scrollTop = moveList.scrollHeight;
-
+        phase = move.result ? "finished" : isWhite && exercise.type !== "piece-training" ? "bot" : "white";
+        if (phase === "bot" && !isSolution) scheduleBotTurn();
+        if (!isSolution && microphoneEnabled && voiceOutput.checked) voice.speak(describeMove(move));
+        if (phase === "finished") voice.stop();
         if (!move.result) {
-            phase = isWhite && exercise.type !== "piece-training" ? "bot" : "white";
             showTurn(isWhite && exercise.type !== "piece-training" ? "" : move.notation);
             return;
         }
 
-        phase = "finished";
         training.classList.add("training--finished");
         result = move.result;
         turn.textContent = isSolution
@@ -231,6 +326,7 @@ export function setupTraining() {
     };
 
     const openPosition = (preview = false) => {
+        voice.pause();
         isInitialPreview = preview;
         positionCancel.hidden = !preview;
         positionActions.classList.toggle("position-dialog__actions--preview", preview);
@@ -244,6 +340,8 @@ export function setupTraining() {
     };
 
     const startGame = (position, { preview = true } = {}) => {
+        voice.reset();
+        pendingMoves = [];
         cancelBotTurn();
         exercise = position;
         const isPieceTraining = exercise.type === "piece-training";
@@ -251,6 +349,10 @@ export function setupTraining() {
         game = isPieceTraining ? createPieceGame(exercise) : createGame(exercise);
         selectedDifficulty.hidden = isPieceTraining;
         const isPawnEndgame = position.pieceType === "p";
+        voiceHint.textContent = isPawnEndgame
+            ? "Например, «е восемь в ферзя» или «пешка на е семь»."
+            : isPieceTraining ? "Назовите поле, например «дэ четыре»."
+            : "Например, «ферзь на дэ четыре» или «король цэ два».";
         pieceInstructions.hidden = !isPieceTraining && !isPawnEndgame;
         if (isPawnEndgame) {
             pieceInstructions.textContent = "Превратите пешку в ферзя или ладью и поставьте мат. При выборе слона или коня партия закончится вничью.";
@@ -310,27 +412,36 @@ export function setupTraining() {
         form.hidden = false;
         play.hidden = false;
         if (preview) openPosition(true);
-        else input.focus();
+        else focusMoveControl();
     };
 
-    for (const select of [colorSelect, modeSelect, difficultySelect]) {
-        const storageKey = `blindmated-${select.id}`;
+    for (const control of [colorSelect, modeSelect, difficultySelect, voiceOutput, volume]) {
+        const storageKey = `blindmated-${control.id}`;
+        const isCheckbox = control.type === "checkbox";
         try {
             const savedValue = sessionStorage.getItem(storageKey);
-            const savedOption = [...select.options].find(option => option.value === savedValue && !option.disabled);
-            if (savedOption) select.value = savedOption.value;
+            if (isCheckbox) {
+                control.checked = canSpeak && savedValue === "true";
+            } else if (control === volume) {
+                if (savedValue !== null) volume.value = savedValue;
+            } else {
+                const savedOption = [...control.options].find(option => option.value === savedValue && !option.disabled);
+                if (savedOption) control.value = savedOption.value;
+            }
         } catch (error) {
-            console.warn(`Could not restore ${select.id} from session storage.`, error);
+            console.warn(`Could not restore ${control.id} from session storage.`, error);
         }
 
-        select.addEventListener("change", () => {
+        control.addEventListener("change", () => {
             try {
-                sessionStorage.setItem(storageKey, select.value);
+                sessionStorage.setItem(storageKey, isCheckbox ? String(control.checked) : control.value);
             } catch (error) {
-                console.warn(`Could not save ${select.id} to session storage.`, error);
+                console.warn(`Could not save ${control.id} to session storage.`, error);
             }
         });
     }
+
+    volumeValue.value = `${volume.value}%`;
 
     const getSelectedTopics = () => [...topicPicker.querySelectorAll("input:checked")];
     const getTopicLabel = topic => topic.nextElementSibling.textContent;
@@ -456,6 +567,7 @@ export function setupTraining() {
 
     showBoard.addEventListener("click", () => {
         if (!game) return;
+        voice.pause();
 
         const position = game.getCurrentPosition();
         renderBoard(currentBoard, position);
@@ -480,7 +592,7 @@ export function setupTraining() {
     });
 
     boardDialog.addEventListener("close", () => {
-        if (phase === "white" || phase === "bot") input.focus();
+        if (phase === "white" || phase === "bot") focusMoveControl();
     });
 
     const showSolutionError = message => {
@@ -507,6 +619,7 @@ export function setupTraining() {
 
     showSolution.addEventListener("click", () => {
         if (!exercise || solverWorker) return;
+        voice.pause();
 
         const searchStartedAt = performance.now();
         solutionHeading.replaceChildren(document.createTextNode("Бот решает"), solutionDots);
@@ -573,6 +686,7 @@ export function setupTraining() {
     });
 
     solutionClose.addEventListener("click", () => solutionDialog.close());
+    solutionDialog.addEventListener("close", voice.listen);
 
     positionClose.addEventListener("click", () => {
         if (isInitialPreview) {
@@ -598,7 +712,7 @@ export function setupTraining() {
         isInitialPreview = false;
         // Фокусируем поле после завершения закрытия нативного диалога и возврата фокуса браузером.
         setTimeout(() => {
-            if (!setup.open && (phase === "white" || phase === "bot")) input.focus();
+            if (!setup.open && (phase === "white" || phase === "bot")) focusMoveControl();
         }, 0);
     });
 
@@ -640,15 +754,16 @@ export function setupTraining() {
         worker.postMessage({ fen: exercise.fen, zone: exercise.zone, history: game.getMoveHistory() });
     };
 
-    form.addEventListener("submit", event => {
-        event.preventDefault();
+    const submitMove = notation => {
         if (phase !== "white") return;
 
-        const notation = input.value.trim();
         const move = game.playWhite(notation);
-        input.focus();
 
         if (!move) {
+            if (microphoneEnabled) {
+                promptForMove("Ход невозможен. Указан неверный знак шаха или мата.");
+                return;
+            }
             error.textContent = notation ? "Недопустимый ход. Проверьте нотацию и границы зоны." : "Введите ход.";
             input.setAttribute("aria-invalid", "true");
             input.classList.add("move-form__input--invalid");
@@ -656,10 +771,16 @@ export function setupTraining() {
         }
 
         input.value = "";
+        pendingMoves = [];
         clearError();
         showMove(move);
+    };
 
-        if (phase === "bot") scheduleBotTurn();
+    form.addEventListener("submit", event => {
+        event.preventDefault();
+        if (microphoneEnabled || phase !== "white") return;
+        input.focus();
+        submitMove(input.value.trim());
     });
 
     input.addEventListener("input", clearError);

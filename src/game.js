@@ -144,22 +144,30 @@ export function createPieceGame(exercise) {
     });
     positions.push(getCurrentPosition());
 
-    const playWhite = notation => {
-            if (captured) return null;
-            const match = /^([RBQN])(x?)([a-h][1-8])$/.exec(notation);
-            if (!match) return null;
-            const [, piece, capture, target] = match;
-            if (piece !== exercise.pieceType.toUpperCase() || !exercise.zone.includes(target)) return null;
-            if (!isPieceMove(exercise.pieceType, pieceSquare, target)) return null;
-            if (Boolean(capture) !== (target === exercise.blackKing)) return null;
+    const legalMoves = () => {
+        if (captured) return [];
+        const piece = exercise.pieceType;
+        return exercise.zone.filter(to => isPieceMove(piece, pieceSquare, to)).map(to => {
+            const capture = to === exercise.blackKing ? "x" : "";
+            return { from: pieceSquare, to, piece, san: `${piece.toUpperCase()}${capture}${to}` };
+        });
+    };
 
-            pieceSquare = target;
-            captured = Boolean(capture);
-            positions.push(getCurrentPosition(notation));
-            return { number: positions.length - 1, notation, color: "w", piece: exercise.pieceType, result: captured ? "capture" : null };
+    const playWhite = notation => {
+        const move = legalMoves().find(candidate => candidate.san === notation);
+        if (!move) return null;
+
+        pieceSquare = move.to;
+        captured = move.to === exercise.blackKing;
+        positions.push(getCurrentPosition(notation));
+        return { number: positions.length - 1, notation, color: "w", piece: exercise.pieceType, result: captured ? "capture" : null };
     };
 
     return {
+        getLegalMoves: legalMoves,
+        explainMove() {
+            return "Эта фигура не ходит так.";
+        },
         playWhite,
         playSolutionMove(move) {
             if (move.from !== pieceSquare) return null;
@@ -199,6 +207,16 @@ export function createGame(exercise) {
     const withoutCheck = notation => notation.replace(/[+#]$/, "");
 
     return {
+        getLegalMoves: legalMoves,
+        explainMove(sources, target) {
+            const possible = chess.moves({ verbose: true }).some(move => move.to === target
+                && sources.some(cell => cell.square === move.from));
+            if (possible) return "Проверьте обозначение взятия или превращения.";
+            if (chess.isAttacked(target, "b") && sources.every(cell => cell.piece.type === "k")) {
+                return "Король не может пойти на поле под ударом.";
+            }
+            return "Фигура не может попасть на это поле по правилам движения или из-за препятствия.";
+        },
         playWhite(notation) {
             const move = legalMoves().find(candidate => withoutCheck(candidate.san) === withoutCheck(notation));
             if (!move) return null;
