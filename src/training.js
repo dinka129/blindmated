@@ -2,9 +2,10 @@
 import { createGame, createPieceGame, generateExercise, generatePieceExercise } from "./game.js";
 import { pieceSymbols, renderBoard } from "./board.js";
 import { setupReplay } from "./replay.js";
-import { Recognition, canSpeak, createVoice, describeMove, matchVoiceMove } from "./voice.js";
+import { Recognition, canSpeak, createVoice, createVoiceWave, describeMove, matchVoiceMove, voiceCommand } from "./voice.js";
 
 const resultLabels = {
+    resigned: "Поражение — вы сдались",
     mate: "Победа — мат",
     capture: "Победа — король взят",
     stalemate: "Ничья — пат",
@@ -50,6 +51,7 @@ export function setupTraining() {
     const positionTopic = document.getElementById("position-topic");
     const pieceInstructions = document.getElementById("piece-instructions");
     const positionClose = setup.querySelector(".position-dialog__close");
+    const startMicrophone = document.getElementById("start-microphone");
     const positionCancel = document.getElementById("position-cancel");
     const positionActions = setup.querySelector(".position-dialog__actions");
     const startTraining = settings.querySelector(".training__start");
@@ -73,6 +75,8 @@ export function setupTraining() {
     const play = document.getElementById("play");
     const moveHistory = document.getElementById("move-history");
     const moveList = document.getElementById("move-list");
+    const undoMove = document.getElementById("undo-move");
+    const repeatMove = document.getElementById("repeat-move");
     const turn = document.getElementById("turn");
     const turnStatus = document.getElementById("turn-status");
     const botMove = document.getElementById("bot-move");
@@ -84,6 +88,7 @@ export function setupTraining() {
     const microphone = document.getElementById("microphone");
     const microphoneLabel = document.getElementById("microphone-label");
     const voiceStatus = document.getElementById("voice-status");
+    const voiceWave = createVoiceWave(document.getElementById("voice-wave"));
     const voiceHint = document.getElementById("voice-hint");
     const volume = document.getElementById("voice-volume");
     const volumeValue = document.getElementById("volume-value");
@@ -119,6 +124,7 @@ export function setupTraining() {
     let solutionMoveCount = 0;
     const showReplay = setupReplay();
     let pendingMoves = [];
+    const playedMoves = [];
 
     const promptForMove = message => {
         error.textContent = message;
@@ -126,16 +132,20 @@ export function setupTraining() {
     };
 
     const voice = createVoice({
+        onListening: listening => {
+            voiceWave.setListening(listening);
+            if (!listening) voiceStatus.textContent = "";
+        },
+        onSpeaking: voiceWave.setSpeaking,
         onSpeechStart: () => clearError(),
         getVolume: () => volume.valueAsNumber / 100,
         canListen: () => phase === "white" && !document.hidden && !setup.open && !boardDialog.open && !solutionDialog.open,
         onStatus: (enabled, message) => {
+            if (enabled && !microphoneEnabled) voiceWave.enable();
+            if (!enabled) voiceWave.disable();
             microphoneEnabled = enabled;
-            input.disabled = enabled;
-            submit.disabled = enabled || phase === "bot";
-            voiceOutput.disabled = volume.disabled = !enabled || !canSpeak;
+            submit.disabled = phase === "bot";
             voiceHint.hidden = !enabled;
-            moveHint.hidden = enabled;
             microphoneLabel.textContent = enabled ? "Выключить микрофон" : "Включить микрофон";
             voiceStatus.textContent = message;
         },
@@ -147,6 +157,10 @@ export function setupTraining() {
             const position = { ...game.getCurrentPosition(), explainMove: game.explainMove };
             let reason;
             for (const phrase of phrases) {
+                const command = voiceCommand(phrase);
+                if (command === "resign") return resign();
+                if (command === "undo") return undoLastTurn();
+                if (command === "repeat") return repeatLastTurn();
                 const matches = matchVoiceMove(phrase, moves, pendingMoves, position);
                 if (!matches) continue;
                 if (matches.reason) {
@@ -154,7 +168,7 @@ export function setupTraining() {
                     continue;
                 }
                 if (matches.length === 1) {
-                    submitMove(matches[0].san);
+                    submitMove(matches[0].san, true);
                     return;
                 }
 
@@ -175,6 +189,7 @@ export function setupTraining() {
     };
 
     microphone.disabled = !Recognition;
+    voiceOutput.disabled = volume.disabled = !canSpeak;
     if (!Recognition || !canSpeak) {
         speechNote.hidden = false;
         speechNote.textContent = !Recognition && !canSpeak ? "Голосовые функции недоступны в этом браузере."
@@ -184,7 +199,7 @@ export function setupTraining() {
     microphone.addEventListener("click", () => {
         clearError();
         pendingMoves = [];
-        if (microphoneEnabled) voice.reset();
+        if (microphoneEnabled) voice.stop();
         else voice.toggle();
     });
     voiceOutput.addEventListener("change", () => {
@@ -243,7 +258,9 @@ export function setupTraining() {
 
     const showTurn = (notation = "") => {
         const isBot = phase === "bot";
-        submit.disabled = isBot || microphoneEnabled;
+        undoMove.disabled = !playedMoves.length;
+        repeatMove.disabled = !playedMoves.length || !canSpeak;
+        submit.disabled = isBot;
         turn.textContent = isBot ? "Бот думает…" : notation
             ? exercise.type === "piece-training" ? "Ваш последний ход" : "Бот сыграл"
             : "Ваш ход";
@@ -251,12 +268,45 @@ export function setupTraining() {
         botMove.textContent = notation;
         botMove.hidden = !notation;
         turn.classList.toggle("training__heading--thinking", isBot);
-        if (isBot) voiceStatus.textContent = "";
-        else voice.listen();
+        if (!isBot) voice.listen();
     };
+
+    const undoLastTurn = () => {
+        if (!playedMoves.length) return promptForMove("Пока нет ходов для отмены.");
+        cancelBotTurn();
+        voice.cancelSpeech();
+        game.undoTurn();
+        if (playedMoves.at(-1).color === "b") playedMoves.pop();
+        playedMoves.pop();
+        while (moveList.children.length > playedMoves.length + 1) moveList.lastElementChild.remove();
+        moveHistory.hidden = !playedMoves.length;
+        pendingMoves = [];
+        input.value = "";
+        clearError();
+        phase = "white";
+        if (voiceOutput.checked) voice.speak("Ход отменён.");
+        showTurn(playedMoves.at(-1)?.notation);
+        focusMoveControl();
+    };
+
+    const repeatLastTurn = () => {
+        if (!playedMoves.length) return promptForMove("Пока нет ходов для озвучки.");
+        if (!canSpeak) return promptForMove("Озвучка недоступна в этом браузере.");
+        if (!volume.valueAsNumber) return promptForMove("Громкость установлена на ноль.");
+        clearError();
+        voice.cancelSpeech();
+        const last = playedMoves.at(-1);
+        const player = last.color === "w" ? last : playedMoves.at(-2);
+        voice.speak("Ваш ход. " + describeMove(player));
+        if (last.color === "b") voice.speak("Ход бота. " + describeMove(last));
+    };
+
+    undoMove.addEventListener("click", undoLastTurn);
+    repeatMove.addEventListener("click", repeatLastTurn);
 
     // Обновляет интерфейс после хода и завершает партию, если движок определил результат.
     const showMove = move => {
+        playedMoves.push(move);
         const isWhite = move.color === "w";
         const number = isWhite ? `${move.number}.` : `${move.number}…`;
         const label = `${isWhite ? "Вы" : "Бот"} · ${number} ${move.notation}`;
@@ -297,17 +347,26 @@ export function setupTraining() {
         moveHistory.hidden = false;
         moveList.append(entry);
         moveList.scrollTop = moveList.scrollHeight;
-        phase = move.result ? "finished" : isWhite && exercise.type !== "piece-training" ? "bot" : "white";
-        if (phase === "bot" && !isSolution) scheduleBotTurn();
-        if (!isSolution && microphoneEnabled && voiceOutput.checked) voice.speak(describeMove(move));
-        if (phase === "finished") voice.stop();
         if (!move.result) {
-            showTurn(isWhite && exercise.type !== "piece-training" ? "" : move.notation);
+            phase = isWhite && exercise.type !== "piece-training" ? "bot" : "white";
+            if (phase === "bot" && !isSolution) scheduleBotTurn();
+        }
+        if (!isSolution && voiceOutput.checked) voice.speak(describeMove(move));
+        if (move.result) {
+            finishGame(move.result);
             return;
         }
 
+        showTurn(phase === "bot" ? "" : move.notation);
+    };
+
+    const finishGame = outcome => {
+        phase = "finished";
+        cancelBotTurn();
+        if (outcome === "resigned") voice.reset();
+        else voice.stop();
         training.classList.add("training--finished");
-        result = move.result;
+        result = outcome;
         turn.textContent = isSolution
             ? `Решение: ${result === "capture" ? "взятие" : "мат"} за ${solutionMoveCount} ${solutionMoveCount === 1 ? "ход" : solutionMoveCount < 5 ? "хода" : "ходов"}`
             : resultLabels[result];
@@ -317,6 +376,7 @@ export function setupTraining() {
         if (setup.open) setup.close();
         footerActions.hidden = true;
         form.hidden = true;
+        moveHistory.hidden = false;
         showReplay(game.getReplay(result));
         resultDetails.prepend(turnStatus, moveHistory);
         moveHistory.classList.add("training__history--review");
@@ -325,9 +385,16 @@ export function setupTraining() {
         next.classList.add("game-result__action--programmatic-focus");
     };
 
+    const resign = () => {
+        if (phase === "white" || phase === "bot") finishGame("resigned");
+    };
+
+    document.getElementById("resign").addEventListener("click", resign);
+
     const openPosition = (preview = false) => {
         voice.pause();
         isInitialPreview = preview;
+        startMicrophone.parentElement.hidden = !preview || !Recognition;
         positionCancel.hidden = !preview;
         positionActions.classList.toggle("position-dialog__actions--preview", preview);
         // В первом просмотре закрытие снаружи и по Escape запрещено; остаётся кнопка «Начать».
@@ -340,6 +407,7 @@ export function setupTraining() {
     };
 
     const startGame = (position, { preview = true } = {}) => {
+        playedMoves.length = 0;
         voice.reset();
         pendingMoves = [];
         cancelBotTurn();
@@ -415,13 +483,13 @@ export function setupTraining() {
         else focusMoveControl();
     };
 
-    for (const control of [colorSelect, modeSelect, difficultySelect, voiceOutput, volume]) {
+    for (const control of [colorSelect, modeSelect, difficultySelect, startMicrophone, voiceOutput, volume]) {
         const storageKey = `blindmated-${control.id}`;
         const isCheckbox = control.type === "checkbox";
         try {
             const savedValue = sessionStorage.getItem(storageKey);
             if (isCheckbox) {
-                control.checked = canSpeak && savedValue === "true";
+                control.checked = savedValue === "true" && (control === startMicrophone ? Boolean(Recognition) : canSpeak);
             } else if (control === volume) {
                 if (savedValue !== null) volume.value = savedValue;
             } else {
@@ -689,10 +757,12 @@ export function setupTraining() {
     solutionDialog.addEventListener("close", voice.listen);
 
     positionClose.addEventListener("click", () => {
+        const enableMicrophone = isInitialPreview && startMicrophone.checked && Recognition;
         if (isInitialPreview) {
             setup.setAttribute("closedby", "any");
         }
         if (setup.open) setup.close();
+        if (enableMicrophone) voice.toggle();
     });
 
     positionCancel.addEventListener("click", () => {
@@ -754,13 +824,13 @@ export function setupTraining() {
         worker.postMessage({ fen: exercise.fen, zone: exercise.zone, history: game.getMoveHistory() });
     };
 
-    const submitMove = notation => {
+    const submitMove = (notation, fromVoice = false) => {
         if (phase !== "white") return;
 
         const move = game.playWhite(notation);
 
         if (!move) {
-            if (microphoneEnabled) {
+            if (fromVoice) {
                 promptForMove("Ход невозможен. Указан неверный знак шаха или мата.");
                 return;
             }
@@ -770,6 +840,7 @@ export function setupTraining() {
             return;
         }
 
+        voice.pause();
         input.value = "";
         pendingMoves = [];
         clearError();
@@ -778,7 +849,7 @@ export function setupTraining() {
 
     form.addEventListener("submit", event => {
         event.preventDefault();
-        if (microphoneEnabled || phase !== "white") return;
+        if (phase !== "white") return;
         input.focus();
         submitMove(input.value.trim());
     });

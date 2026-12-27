@@ -29,6 +29,18 @@ function normalize(phrase) {
         .join("");
 }
 
+export function voiceCommand(phrase) {
+    const text = phrase.toLowerCase().replaceAll("ё", "е").replace(/[^а-я ]/g, "").trim().replace(/\s+/g, " ");
+    if (text === "сдаться" || text === "сдаюсь" || text === "я сдаюсь") return "resign";
+    if (/^(?:отмена|назад|(?:отменить|отмени|вернуть|верни|откатить|откати)(?: (?:последний )?ход)?)$/.test(text)) {
+        return "undo";
+    }
+    if (/^(?:озвучить|озвучь|повторить|повтори|напомнить|напомни|скажи)(?: (?:последний |последние )?ход(?:ы)?)?$/.test(text)) {
+        return "repeat";
+    }
+    return null;
+}
+
 export function matchVoiceMove(phrase, moves, pending = [], position) {
     const text = normalize(phrase);
     if (pending.some(move => move.promotion) && /^[QRBN]$/.test(text)) {
@@ -85,7 +97,109 @@ export function describeMove(move) {
 export const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 export const canSpeak = Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
 
-export function createVoice({ canListen, getVolume, onPhrase, onSpeechStart, onStatus, onError }) {
+export function createVoiceWave(canvas) {
+    const drawing = canvas.getContext("2d");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const samples = new Float32Array(512);
+    let stream;
+    let audio;
+    let input;
+    let analyser;
+    let frame;
+    let requesting = false;
+    let speaking = false;
+    let level = 0;
+
+    function release() {
+        input?.disconnect();
+        stream?.getTracks().forEach(track => track.stop());
+        stream = input = analyser = null;
+    }
+
+    function enable() {
+        if (!drawing || !window.AudioContext || !navigator.mediaDevices?.getUserMedia) return;
+        // Unlock Web Audio directly from the microphone button's user gesture.
+        try {
+            audio = new AudioContext();
+            if (audio.state !== "running") audio.resume().catch(() => release());
+        } catch {
+            audio = null;
+        }
+    }
+
+    async function measure() {
+        if (requesting || !audio) return;
+        requesting = true;
+        try {
+            const source = await navigator.mediaDevices.getUserMedia({ audio: true });
+            if (canvas.hidden || stream || !audio) {
+                source.getTracks().forEach(track => track.stop());
+                return;
+            }
+            stream = source;
+            analyser = audio.createAnalyser();
+            analyser.fftSize = samples.length;
+            input = audio.createMediaStreamSource(stream);
+            input.connect(analyser);
+        } catch {
+            // Speech recognition can still drive the indicator without a separate audio stream.
+            release();
+        } finally {
+            requesting = false;
+        }
+    }
+
+    function draw(time) {
+        let target = speaking ? 0.5 + 0.18 * Math.sin(time / 135) + 0.12 * Math.cos(time / 79) : 0;
+        if (analyser && audio.state === "running") {
+            analyser.getFloatTimeDomainData(samples);
+            let energy = 0;
+            for (const sample of samples) energy += sample * sample;
+            const rms = Math.sqrt(energy / samples.length);
+            target = Math.max(0, Math.min(1, (20 * Math.log10(rms) + 55) / 48));
+        }
+        level += (target - level) * (target > level ? 0.4 : 0.12);
+        const phase = reducedMotion.matches ? 0 : time / 220;
+        const amplitude = reducedMotion.matches ? level * 0.7 : level;
+        drawing.clearRect(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < 32; i++) {
+            const envelope = Math.sin(Math.PI * (i + 0.5) / 32);
+            const ripple = 0.5 + 0.25 * Math.sin(i * 0.55 - phase) + 0.25 * Math.cos(i * 0.31 + phase * 1.4);
+            const height = 5 + envelope * (7 + 44 * amplitude) * (0.25 + 0.75 * ripple);
+            drawing.beginPath();
+            drawing.roundRect(i * 10 + 2, (canvas.height - height) / 2, 6, height, 3);
+            drawing.fill();
+        }
+        frame = requestAnimationFrame(draw);
+    }
+
+    return {
+        enable,
+        disable() {
+            release();
+            audio?.close();
+            audio = null;
+        },
+        setListening(listening) {
+            canvas.hidden = !listening;
+            if (!listening) {
+                cancelAnimationFrame(frame);
+                release();
+                level = 0;
+                return;
+            }
+            if (!drawing) return;
+            drawing.fillStyle = getComputedStyle(canvas).color;
+            frame = requestAnimationFrame(draw);
+            measure();
+        },
+        setSpeaking(active) {
+            speaking = active;
+        },
+    };
+}
+
+export function createVoice({ canListen, getVolume, onPhrase, onSpeechStart, onStatus, onError, onListening, onSpeaking }) {
     let enabled = false;
     let recognition;
     const queue = [];
@@ -94,8 +208,11 @@ export function createVoice({ canListen, getVolume, onPhrase, onSpeechStart, onS
 
     function pause() {
         const current = recognition;
+        if (!current) return;
         recognition = null;
-        current?.abort();
+        onSpeaking(false);
+        onListening(false);
+        current.abort();
     }
 
     function stop() {
@@ -113,14 +230,22 @@ export function createVoice({ canListen, getVolume, onPhrase, onSpeechStart, onS
         current.interimResults = true;
         current.maxAlternatives = 5;
         current.onstart = () => {
-            if (recognition === current) onStatus(true, "Слушаю…");
+            if (recognition !== current) return;
+            onStatus(true, "Слушаю…");
+            onListening(true);
+        };
+        current.onspeechstart = () => {
+            if (recognition === current) onSpeaking(true);
+        };
+        current.onspeechend = () => {
+            if (recognition === current) onSpeaking(false);
         };
         current.onresult = event => {
             const result = event.results[0];
             if (recognition !== current || !result?.length) return;
             const phrase = result[0].transcript.trim().toLowerCase();
             if (!phrase) return;
-            const startsMove = /^(?:[KQRNBP]|[a-h][1-8])/.test(normalize(phrase));
+            const startsMove = voiceCommand(phrase) || /^(?:[KQRNBP]|[a-h][1-8])/.test(normalize(phrase));
             if (spokenPrompt.includes(phrase.replace(/[^а-яё ]/g, "")) && /[а-яё]/.test(phrase)) return;
             if ((prompt || !result.isFinal) && !startsMove) return;
             if (prompt) cancelSpeech();
@@ -142,6 +267,8 @@ export function createVoice({ canListen, getVolume, onPhrase, onSpeechStart, onS
         current.onend = () => {
             if (recognition !== current) return;
             recognition = null;
+            onSpeaking(false);
+            onListening(false);
             listen();
         };
         try {

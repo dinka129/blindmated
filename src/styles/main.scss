@@ -294,6 +294,7 @@ p, h1, dl, dd {
 
     &__footer-actions {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
         gap: 0.5rem;
@@ -367,11 +368,12 @@ p, h1, dl, dd {
     &__solution-trigger {
         min-width: 0;
         margin-inline-start: auto;
-    }
+        color: var(--color-focus);
+        border-color: currentColor;
+        background: color-mix(in srgb, var(--color-focus) 3%, var(--color-surface));
 
-    @media (max-width: 34rem) {
-        &__footer-actions {
-            flex-wrap: wrap;
+        &:not(:disabled):hover {
+            background: color-mix(in srgb, var(--color-focus) 6%, var(--color-surface));
         }
     }
 
@@ -782,6 +784,11 @@ p, h1, dl, dd {
         accent-color: var(--color-accent);
     }
 
+    &__input:disabled, &__speech-input:disabled, &__slider:disabled,
+    &__speech-option:has(:disabled) {
+        cursor: not-allowed;
+    }
+
     &__speech-input {
         width: 1.125rem;
         height: 1.125rem;
@@ -839,15 +846,19 @@ p, h1, dl, dd {
         padding-inline: 1rem;
     }
 
-    &__voice {
+    &__actions, &__voice {
         margin-top: 0.75rem;
         display: flex;
         flex-wrap: wrap;
         gap: 0.5rem;
     }
 
-    &__microphone {
+    &__action, &__microphone {
         flex: 1 1 12rem;
+    }
+
+    &__action:disabled {
+        cursor: not-allowed;
     }
 
     &__voice &__hint, &__status {
@@ -856,8 +867,21 @@ p, h1, dl, dd {
         font-size: 0.875rem;
     }
 
-    &__status:empty {
+    &__status:has(.move-form__status-text:empty) {
         display: none;
+    }
+
+    &__status {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    &__wave {
+        width: 10rem;
+        min-width: 0;
+        height: 1.75rem;
+        color: var(--color-accent);
     }
 
     &__hint, &__error {
@@ -966,6 +990,24 @@ p, h1, dl, dd {
         }
     }
 
+    &__microphone {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 2.75rem;
+        font-size: 0.875rem;
+        cursor: pointer;
+    }
+
+    &__microphone-input {
+        flex: none;
+        width: 1.125rem;
+        height: 1.125rem;
+        margin: 0;
+        accent-color: var(--color-accent);
+    }
+
     &__cancel {
         width: 100%;
     }
@@ -1011,9 +1053,9 @@ p, h1, dl, dd {
 .solution-dialog {
     width: min(100% - 2rem, 22rem);
     padding: 1.5rem;
-    border: 1px solid var(--color-border-subtle);
+    border: 1px solid var(--color-focus);
     border-radius: 0.875rem;
-    background: var(--color-surface);
+    background: color-mix(in srgb, var(--color-focus) 3%, var(--color-surface));
     color: var(--color-text);
     box-shadow: 0 1rem 3rem rgb(0 0 0 / 28%);
 
@@ -1037,14 +1079,15 @@ p, h1, dl, dd {
     &__loader {
         width: 2.25rem;
         height: 2.25rem;
-        border: 3px solid var(--color-border-subtle);
-        border-top-color: var(--color-accent);
+        border: 3px solid color-mix(in srgb, var(--color-focus) 20%, transparent);
+        border-top-color: var(--color-focus);
         border-radius: 50%;
         animation: solution-loader-spin 0.8s linear infinite;
     }
 
     &__heading {
         margin: 0;
+        color: var(--color-focus);
         font-size: 1.125rem;
     }
 

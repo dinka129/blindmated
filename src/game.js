@@ -169,6 +169,12 @@ export function createPieceGame(exercise) {
             return "Эта фигура не ходит так.";
         },
         playWhite,
+        undoTurn() {
+            if (positions.length === 1) return;
+            positions.pop();
+            captured = false;
+            pieceSquare = positions.at(-1).cells.find(cell => cell.piece?.color === "w").square;
+        },
         playSolutionMove(move) {
             if (move.from !== pieceSquare) return null;
             const capture = move.to === exercise.blackKing ? "x" : "";
@@ -249,6 +255,11 @@ export function createGame(exercise) {
             return chess.history();
         },
 
+        undoTurn() {
+            if (chess.turn() === "w") chess.undo();
+            chess.undo();
+        },
+
         // Для простого соперника предпочитаем взятия, иначе выбираем случайный легальный ход.
         playBot() {
             const moves = legalMoves();
@@ -273,7 +284,7 @@ export function createGame(exercise) {
             chess.setHeader("Event", "blindmated");
             chess.setHeader("White", "Player");
             chess.setHeader("Black", "Bot");
-            chess.setHeader("Result", result === "mate" ? "1-0" : "1/2-1/2");
+            chess.setHeader("Result", result === "mate" ? "1-0" : result === "resigned" ? "0-1" : "1/2-1/2");
             chess.setComment(`Blindmated 4x4. Playing area: ${exercise.label.replace("–", "-")}.`);
 
             // Оставляем стандартную SAN-нотацию, чтобы PGN открывался в обычных шахматных просмотрщиках.

@@ -211,6 +211,10 @@
                         <dd class="training__position" id="black-pieces"></dd>
                     </dl>
                     <div class="position-dialog__actions">
+                        <label class="position-dialog__microphone" hidden>
+                            <input class="position-dialog__microphone-input" id="start-microphone" type="checkbox">
+                            Начать с включённым микрофоном
+                        </label>
                         <button class="button button--with-icon position-dialog__cancel" id="position-cancel" type="button" hidden>
                             <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24">
                                 <path d="M19 12H5m7-7-7 7 7 7" />
@@ -248,6 +252,20 @@
                                 Латиницей, например <code class="move-form__example">Qd4</code> или <code class="move-form__example">Kc2</code>.
                             </p>
                         </div>
+                        <div class="move-form__actions">
+                            <button class="button button--with-icon move-form__action" id="undo-move" type="button" disabled>
+                                <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24">
+                                    <path d="M3 10h11a6 6 0 0 1 0 12H9M9 4l-6 6 6 6" />
+                                </svg>
+                                Отменить последний ход
+                            </button>
+                            <button class="button button--with-icon move-form__action" id="repeat-move" type="button" disabled>
+                                <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24">
+                                    <path d="M3 9h4l5-4v14l-5-4H3zM16 9a5 5 0 0 1 0 6M19 6a9 9 0 0 1 0 12" />
+                                </svg>
+                                Озвучить последний ход
+                            </button>
+                        </div>
                         <div class="move-form__voice" id="voice-controls">
                             <button class="button button--primary button--with-icon move-form__microphone" id="microphone"
                                 type="button" aria-describedby="voice-hint">
@@ -258,16 +276,19 @@
                                 <span id="microphone-label">Включить микрофон</span>
                             </button>
                             <p class="move-form__hint" id="voice-hint">Например, «ферзь на дэ четыре» или «король цэ два».</p>
-                            <p class="move-form__status" id="voice-status" role="status"></p>
+                            <div class="move-form__status">
+                                <span class="move-form__status-text" id="voice-status" role="status"></span>
+                                <canvas class="move-form__wave" id="voice-wave" width="320" height="56" aria-hidden="true" hidden></canvas>
+                            </div>
                         </div>
                         <div class="move-form__speech">
                             <label class="move-form__speech-option">
-                                <input class="move-form__speech-input" id="voice-output" type="checkbox" disabled>
+                                <input class="move-form__speech-input" id="voice-output" type="checkbox">
                                 Озвучивать ходы
                             </label>
                             <div class="move-form__volume" id="volume-controls">
                                 <label for="voice-volume">Громкость</label>
-                                <input class="move-form__slider" id="voice-volume" type="range" disabled min="0" max="100" value="100">
+                                <input class="move-form__slider" id="voice-volume" type="range" min="0" max="100" value="100">
                                 <output class="move-form__volume-value" id="volume-value" for="voice-volume">100%</output>
                             </div>
                             <p class="move-form__speech-note" id="speech-note" hidden></p>
@@ -357,12 +378,18 @@
                 </svg>
                 Показать доску
             </button>
-            <button class="button button--with-icon button--danger training__solution-trigger" id="show-solution" type="button"
+            <button class="button button--with-icon training__solution-trigger" id="show-solution" type="button"
                 aria-haspopup="dialog" aria-controls="solution-dialog">
                 <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24">
                     <path d="M9 18h6m-5 4h4m-2-20a7 7 0 0 0-4 12.75c.7.48 1 1.25 1 2.25h6c0-1 .3-1.77 1-2.25A7 7 0 0 0 12 2Z" />
                 </svg>
                 Показать решение
+            </button>
+            <button class="button button--with-icon button--danger training__resign" id="resign" type="button">
+                <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24">
+                    <path d="M5 22V4c5-4 9 4 15 0v11c-6 4-10-4-15 0" />
+                </svg>
+                Сдаться
             </button>
         </div>
     </main>
