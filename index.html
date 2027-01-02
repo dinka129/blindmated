@@ -43,6 +43,25 @@
                         <h2 class="position-dialog__heading" id="topic-dialog-heading">Выберите темы <span id="topic-dialog-count" role="status"></span></h2>
                         <div class="topic-picker__list">
                             <fieldset class="topic-picker__group">
+                                <legend class="topic-picker__legend">Зрение</legend>
+                                <label class="topic-picker__option">
+                                    <input class="topic-picker__input" type="checkbox" name="topic" value="vision-rook">
+                                    <span>Зрение — Ладья (♖)</span>
+                                </label>
+                                <label class="topic-picker__option">
+                                    <input class="topic-picker__input" type="checkbox" name="topic" value="vision-bishop">
+                                    <span>Зрение — Слон (♗)</span>
+                                </label>
+                                <label class="topic-picker__option">
+                                    <input class="topic-picker__input" type="checkbox" name="topic" value="vision-queen">
+                                    <span>Зрение — Ферзь (♕)</span>
+                                </label>
+                                <label class="topic-picker__option">
+                                    <input class="topic-picker__input" type="checkbox" name="topic" value="vision-knight">
+                                    <span>Зрение — Конь (♘)</span>
+                                </label>
+                            </fieldset>
+                            <fieldset class="topic-picker__group">
                                 <legend class="topic-picker__legend">Тренировка</legend>
                                 <label class="topic-picker__option">
                                     <input class="topic-picker__input" type="checkbox" name="topic" value="training-rook" checked>
@@ -91,7 +110,13 @@
                                 </label>
                             </fieldset>
                         </div>
-                        <button class="button button--primary position-dialog__close topic-picker__close" id="topic-close" type="button">Готово</button>
+                        <div class="topic-picker__actions">
+                            <button class="button button--with-icon" id="topic-clear" type="button">
+                                <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
+                                Очистить все
+                            </button>
+                            <button class="button button--primary position-dialog__close" id="topic-close" type="button">Готово</button>
+                        </div>
                     </dialog>
                 </div>
                 <div class="training__options">
@@ -234,6 +259,7 @@
                     <div class="training__turn-status" id="turn-status" role="status" aria-atomic="true">
                         <h1 class="training__heading" id="turn">Ваш ход</h1>
                         <p class="training__bot-move" id="bot-move" hidden></p>
+                        <p class="training__position training__position--answer" id="vision-answer" hidden></p>
                     </div>
 
                     <form class="move-form" id="move-form" novalidate>
@@ -245,7 +271,7 @@
                                     aria-describedby="move-hint move-error">
                                 <button class="button button--primary button--with-icon move-form__submit" id="submit-move" type="submit">
                                     <svg class="button__icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg>
-                                    Сыграть
+                                    <span id="submit-label">Сыграть</span>
                                 </button>
                             </div>
                             <p class="move-form__hint" id="move-hint">

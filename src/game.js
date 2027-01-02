@@ -95,14 +95,45 @@ function isPieceMove(pieceType, from, to) {
     return pieceType === "r" ? straight : pieceType === "b" ? diagonal : straight || diagonal;
 }
 
-export function generatePieceExercise(pieceType) {
+export function generatePieceExercise(pieceType, vision = false) {
     const { zone, label, location } = generateZone();
     const piece = zone[Math.floor(Math.random() * zone.length)];
+    const exercise = { type: "piece-training", pieceType, zone, label, location, whitePieces: [piece] };
+    if (vision) {
+        const [left, bottom] = zone[0];
+        const [right, top] = zone.at(-1);
+        const targets = zone.filter(square => {
+            if (!isPieceMove(pieceType, piece, square)) return false;
+            if (pieceType === "n") return true;
+            // Only a changing coordinate can reach the end of a ray.
+            const [file, rank] = square;
+            return (file !== piece[0] && (file === left || file === right))
+                || (rank !== piece[1] && (rank === bottom || rank === top));
+        });
+        return { ...exercise, targets: targets.map(square => pieceType.toUpperCase() + square) };
+    }
+
     const targets = zone.filter(square => square !== piece && !isPieceMove(pieceType, piece, square)
         && zone.some(intermediate => isPieceMove(pieceType, piece, intermediate)
             && isPieceMove(pieceType, intermediate, square)));
     const blackKing = targets[Math.floor(Math.random() * targets.length)];
-    return { type: "piece-training", pieceType, zone, label, location, whitePieces: [piece], blackKing };
+    return { ...exercise, blackKing };
+}
+
+export function checkVisionAnswer(exercise, answer) {
+    if (!answer) return "Введите ответ.";
+    const entries = answer.split(/\s*,\s*|\s+/);
+    const letter = exercise.pieceType.toUpperCase();
+    if (entries.some(entry => entry[0] !== letter || !/^[a-h][1-8]$/.test(entry.slice(1)))) {
+        return `Разделяйте клетки запятыми или пробелами. Перед каждой клеткой укажите ${letter}.`;
+    }
+    const unique = new Set(entries);
+    if (unique.size !== entries.length) return "Укажите каждую клетку только один раз.";
+    if (entries.some(entry => !exercise.targets.includes(entry))) {
+        return "В ответе есть лишние клетки. Проверьте координаты.";
+    }
+    if (entries.length < exercise.targets.length) return "Указаны не все клетки.";
+    return "";
 }
 
 export function solvePieceExercise(exercise) {
@@ -145,7 +176,7 @@ export function createPieceGame(exercise) {
     positions.push(getCurrentPosition());
 
     const legalMoves = () => {
-        if (captured) return [];
+        if (captured || exercise.targets) return [];
         const piece = exercise.pieceType;
         return exercise.zone.filter(to => isPieceMove(piece, pieceSquare, to)).map(to => {
             const capture = to === exercise.blackKing ? "x" : "";

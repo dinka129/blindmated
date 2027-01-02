@@ -6,6 +6,8 @@ export function setupReplay() {
     const moveList = document.getElementById("move-list");
     const status = document.getElementById("replay-status");
     const board = document.getElementById("replay-board");
+    const heading = document.getElementById("replay-heading");
+    const controls = document.querySelector(".replay__controls");
     const start = document.getElementById("replay-start");
     const back = document.getElementById("replay-back");
     const forward = document.getElementById("replay-forward");
@@ -117,7 +119,11 @@ export function setupReplay() {
         moveList.children[step]?.querySelector(".training__move-button")?.focus();
     });
 
-    return replayPositions => {
+    return (replayPositions, targets) => {
+        const staticPosition = Boolean(targets);
+        const targetSquares = targets?.map(notation => notation.slice(1));
+        heading.textContent = staticPosition ? "Стартовая позиция" : "Просмотр партии";
+        status.hidden = controls.hidden = staticPosition;
         const zone = new Set(replayPositions[0].cells.map(cell => cell.square));
         const files = "abcdefgh";
         const squares = Array.from({ length: 64 }, (_, index) => `${files[index % 8]}${8 - Math.floor(index / 8)}`);
@@ -125,11 +131,13 @@ export function setupReplay() {
             const pieces = new Map(position.cells.map(cell => [cell.square, cell.piece]));
             return {
                 ...position,
+                targetSquares,
                 cells: squares.map(square => ({ square, piece: pieces.get(square) ?? null, inZone: zone.has(square) })),
             };
         });
         step = 0;
         render();
+        if (staticPosition) positions = null;
     };
 }
 

@@ -1,5 +1,5 @@
 // Настройка упражнения, ввод ходов, ответы бота и итоговые действия.
-import { createGame, createPieceGame, generateExercise, generatePieceExercise } from "./game.js";
+import { checkVisionAnswer, createGame, createPieceGame, generateExercise, generatePieceExercise } from "./game.js";
 import { pieceSymbols, renderBoard } from "./board.js";
 import { setupReplay } from "./replay.js";
 import { Recognition, canSpeak, createVoice, createVoiceWave, describeMove, matchVoiceMove, voiceCommand } from "./voice.js";
@@ -8,6 +8,7 @@ const resultLabels = {
     resigned: "Поражение — вы сдались",
     mate: "Победа — мат",
     capture: "Победа — король взят",
+    vision: "Верно! Все клетки найдены",
     stalemate: "Ничья — пат",
     material: "Ничья — недостаточно фигур для мата",
     repetition: "Ничья — троекратное повторение",
@@ -17,6 +18,10 @@ const resultLabels = {
 const minimumSolutionDialogDuration = 1200;
 const selectedTopicsStorageKey = "blindmated-selected-topics";
 const trainingPieces = {
+    "vision-rook": { type: "r", vision: true, example: "Rb1, Rb4, Ra2, Rd2" },
+    "vision-bishop": { type: "b", vision: true, example: "Ba1, Bd4, Ba3, Bc1" },
+    "vision-queen": { type: "q", vision: true, example: "Qb1, Qb4, Qa2, Qd2, Qa1, Qd4, Qa3, Qc1" },
+    "vision-knight": { type: "n", vision: true, example: "Na4, Nc4, Nd1, Nd3" },
     "training-rook": { type: "r", name: "ладьёй" },
     "training-bishop": { type: "b", name: "слоном" },
     "training-queen": { type: "q", name: "ферзём" },
@@ -37,6 +42,7 @@ export function setupTraining() {
     const topicPicker = document.getElementById("endgame");
     const topicSummary = document.getElementById("topic-open");
     const topicClose = document.getElementById("topic-close");
+    const topicClear = document.getElementById("topic-clear");
     const dialogTopicCount = document.getElementById("topic-dialog-count");
     const topicSelection = document.getElementById("endgame-selection");
     const selectedTopic = document.getElementById("selected-topic");
@@ -80,11 +86,17 @@ export function setupTraining() {
     const turn = document.getElementById("turn");
     const turnStatus = document.getElementById("turn-status");
     const botMove = document.getElementById("bot-move");
+    const visionAnswer = document.getElementById("vision-answer");
     const form = document.getElementById("move-form");
     const input = document.getElementById("move");
+    const inputLabel = form.querySelector(".move-form__label");
+    const moveActions = form.querySelector(".move-form__actions");
+    const submitLabel = document.getElementById("submit-label");
+    const speechControls = form.querySelector(".move-form__speech");
     let microphoneEnabled = false;
     const voiceOutput = document.getElementById("voice-output");
     const speechNote = document.getElementById("speech-note");
+    const voiceControls = document.getElementById("voice-controls");
     const microphone = document.getElementById("microphone");
     const microphoneLabel = document.getElementById("microphone-label");
     const voiceStatus = document.getElementById("voice-status");
@@ -139,7 +151,7 @@ export function setupTraining() {
         onSpeaking: voiceWave.setSpeaking,
         onSpeechStart: () => clearError(),
         getVolume: () => volume.valueAsNumber / 100,
-        canListen: () => phase === "white" && !document.hidden && !setup.open && !boardDialog.open && !solutionDialog.open,
+        canListen: () => phase === "white" && !exercise.targets && !document.hidden && !setup.open && !boardDialog.open && !solutionDialog.open,
         onStatus: (enabled, message) => {
             if (enabled && !microphoneEnabled) voiceWave.enable();
             if (!enabled) voiceWave.disable();
@@ -188,7 +200,6 @@ export function setupTraining() {
         voice.listen();
     };
 
-    microphone.disabled = !Recognition;
     voiceOutput.disabled = volume.disabled = !canSpeak;
     if (!Recognition || !canSpeak) {
         speechNote.hidden = false;
@@ -261,7 +272,9 @@ export function setupTraining() {
         undoMove.disabled = !playedMoves.length;
         repeatMove.disabled = !playedMoves.length || !canSpeak;
         submit.disabled = isBot;
-        turn.textContent = isBot ? "Бот думает…" : notation
+        turn.textContent = exercise.targets
+            ? exercise.pieceType === "n" ? "Куда может прыгнуть конь?" : "Какие клетки видит фигура дальше всего?"
+            : isBot ? "Бот думает…" : notation
             ? exercise.type === "piece-training" ? "Ваш последний ход" : "Бот сыграл"
             : "Ваш ход";
         turnStatus.classList.toggle("training__turn-status--bot", isBot || Boolean(notation));
@@ -367,17 +380,21 @@ export function setupTraining() {
         else voice.stop();
         training.classList.add("training--finished");
         result = outcome;
-        turn.textContent = isSolution
+        const isVision = Boolean(exercise.targets);
+        turn.textContent = isVision && isSolution ? "Правильный ответ"
+            : isSolution
             ? `Решение: ${result === "capture" ? "взятие" : "мат"} за ${solutionMoveCount} ${solutionMoveCount === 1 ? "ход" : solutionMoveCount < 5 ? "хода" : "ходов"}`
             : resultLabels[result];
         turnStatus.classList.remove("training__turn-status--bot");
         botMove.hidden = true;
+        visionAnswer.hidden = !isVision;
+        if (isVision) renderPositionPieces(visionAnswer, exercise.targets, "white");
         turn.classList.remove("training__heading--thinking");
         if (setup.open) setup.close();
         footerActions.hidden = true;
         form.hidden = true;
-        moveHistory.hidden = false;
-        showReplay(game.getReplay(result));
+        moveHistory.hidden = isVision;
+        showReplay(game.getReplay(result), exercise.targets);
         resultDetails.prepend(turnStatus, moveHistory);
         moveHistory.classList.add("training__history--review");
         resultActions.hidden = false;
@@ -394,7 +411,7 @@ export function setupTraining() {
     const openPosition = (preview = false) => {
         voice.pause();
         isInitialPreview = preview;
-        startMicrophone.parentElement.hidden = !preview || !Recognition;
+        startMicrophone.parentElement.hidden = !preview || microphone.disabled;
         positionCancel.hidden = !preview;
         positionActions.classList.toggle("position-dialog__actions--preview", preview);
         // В первом просмотре закрытие снаружи и по Escape запрещено; остаётся кнопка «Начать».
@@ -413,6 +430,15 @@ export function setupTraining() {
         cancelBotTurn();
         exercise = position;
         const isPieceTraining = exercise.type === "piece-training";
+        const isVision = Boolean(exercise.targets);
+        voiceControls.hidden = isVision;
+        speechControls.hidden = isVision;
+        microphone.disabled = isVision || !Recognition;
+        inputLabel.textContent = isVision ? "Введите ответ" : "Введите ход";
+        input.maxLength = isVision ? 64 : 12;
+        submitLabel.textContent = isVision ? "Проверить" : "Сыграть";
+        moveActions.hidden = isVision;
+        visionAnswer.hidden = true;
         const pieceLetter = isPieceTraining ? exercise.pieceType.toUpperCase() : "";
         game = isPieceTraining ? createPieceGame(exercise) : createGame(exercise);
         selectedDifficulty.hidden = isPieceTraining;
@@ -425,14 +451,22 @@ export function setupTraining() {
         if (isPawnEndgame) {
             pieceInstructions.textContent = "Превратите пешку в ферзя или ладью и поставьте мат. При выборе слона или коня партия закончится вничью.";
         }
-        if (isPieceTraining) {
-            const piece = Object.values(trainingPieces).find(item => item.type === exercise.pieceType);
+        if (isVision) {
+            const task = exercise.pieceType === "n"
+                ? "Укажите все клетки в пределах зоны, куда конь может прыгнуть за один ход."
+                : "Укажите самую дальнюю клетку в каждом доступном направлении.";
+            pieceInstructions.textContent = `${task} Перечислите клетки в любом порядке через запятую или пробел.`;
+        } else if (isPieceTraining) {
+            const piece = trainingPieces[previousTopic];
             pieceInstructions.textContent = `Ходите ${piece.name} внутри зоны и возьмите неподвижного короля.`;
         }
         showSolution.hidden = false;
         for (const button of copyButtons) button.hidden = isPieceTraining;
+        blackSide.hidden = blackPieces.hidden = isVision;
         blackSide.textContent = isPieceTraining ? "Чёрные · цель" : "Чёрные · бот";
-        moveHint.textContent = isPieceTraining
+        moveHint.textContent = isVision
+            ? `Пример для b2 в зоне a1–d4 — ${trainingPieces[previousTopic].example}.`
+            : isPieceTraining
             ? `Латиницей, например ${pieceLetter}a3. Для взятия короля введите ${pieceLetter}xa3.`
             : isPawnEndgame
             ? `Например, ${position.whitePieces[0][0]}8=Q. Ферзь — Q, ладья — R, слон — B, конь — N.`
@@ -446,7 +480,7 @@ export function setupTraining() {
             ? [`${pieceLetter}${position.whitePieces[0]}`]
             : [`K${position.whiteKing}`, ...position.whitePieces.map(square => `${isPawnEndgame ? "" : position.pieceType.toUpperCase()}${square}`)];
         renderPositionPieces(whitePieces, whitePosition, "white");
-        renderPositionPieces(blackPieces, [`K${position.blackKing}`], "black");
+        renderPositionPieces(blackPieces, position.blackKing ? [`K${position.blackKing}`] : [], "black");
         settings.hidden = true;
         training.classList.remove("training--finished");
         exercisePanel.hidden = false;
@@ -542,14 +576,24 @@ export function setupTraining() {
 
     updateTopicSelection();
     const updateDialogTopicCount = () => {
-        dialogTopicCount.textContent = `(${getSelectedTopics().length})`;
+        const count = getSelectedTopics().length;
+        dialogTopicCount.textContent = `(${count})`;
+        topicClear.disabled = count === 0;
+    };
+    const focusTopicClose = () => {
+        topicClose.focus();
+        topicClose.classList.add("position-dialog__close--programmatic-focus");
     };
     topicPicker.addEventListener("change", updateDialogTopicCount);
+    topicClear.addEventListener("click", () => {
+        for (const topic of getSelectedTopics()) topic.checked = false;
+        updateDialogTopicCount();
+        focusTopicClose();
+    });
     topicSummary.addEventListener("click", () => {
         updateDialogTopicCount();
         topicPicker.showModal();
-        topicClose.focus();
-        topicClose.classList.add("position-dialog__close--programmatic-focus");
+        focusTopicClose();
     });
     topicClose.addEventListener("blur", () => {
         topicClose.classList.remove("position-dialog__close--programmatic-focus");
@@ -606,7 +650,7 @@ export function setupTraining() {
         const trainingPiece = trainingPieces[topic.value];
         const isPieceTraining = Boolean(trainingPiece);
         const createPosition = () => {
-            if (isPieceTraining) return generatePieceExercise(trainingPiece.type);
+            if (isPieceTraining) return generatePieceExercise(trainingPiece.type, trainingPiece.vision);
             const { pieceType, pieceCount } = exerciseOptions[topic.value];
             return generateExercise(pieceType, pieceCount);
         };
@@ -618,7 +662,9 @@ export function setupTraining() {
             : position.fen === previousExercise.fen)) position = createPosition();
 
         previousTopic = topic.value;
-        selectedTopic.textContent = `${isPieceTraining ? "Тренировка" : "Эндшпиль"} — ${getTopicLabel(topic)}`;
+        selectedTopic.textContent = trainingPiece?.vision
+            ? getTopicLabel(topic)
+            : `${isPieceTraining ? "Тренировка" : "Эндшпиль"} — ${getTopicLabel(topic)}`;
         selectedMode.textContent = modeSelect.selectedOptions[0].label;
         botDifficulty = isEndgame(topic) ? "maximum" : difficultySelect.value;
         const difficultyLabel = [...difficultySelect.options].find(option => option.value === botDifficulty).label;
@@ -639,7 +685,8 @@ export function setupTraining() {
 
         const position = game.getCurrentPosition();
         renderBoard(currentBoard, position);
-        boardDialogStatus.textContent = position.checkedKing
+        boardDialogStatus.textContent = exercise.targets ? "Стартовая позиция"
+            : position.checkedKing
             ? `Шах ${position.turn === "w" ? "белому" : "чёрному"} королю`
             : `Ход ${position.turn === "w" ? "белых" : "чёрных"}`;
         boardDialog.showModal();
@@ -687,6 +734,10 @@ export function setupTraining() {
 
     showSolution.addEventListener("click", () => {
         if (!exercise || solverWorker) return;
+        if (exercise.targets) {
+            isSolution = true;
+            return finishGame("vision");
+        }
         voice.pause();
 
         const searchStartedAt = performance.now();
@@ -756,13 +807,16 @@ export function setupTraining() {
     solutionClose.addEventListener("click", () => solutionDialog.close());
     solutionDialog.addEventListener("close", voice.listen);
 
+    const startWithMicrophone = () => {
+        if (startMicrophone.checked && !microphone.disabled) voice.toggle();
+    };
+
     positionClose.addEventListener("click", () => {
-        const enableMicrophone = isInitialPreview && startMicrophone.checked && Recognition;
         if (isInitialPreview) {
             setup.setAttribute("closedby", "any");
         }
         if (setup.open) setup.close();
-        if (enableMicrophone) voice.toggle();
+        if (isInitialPreview) startWithMicrophone();
     });
 
     positionCancel.addEventListener("click", () => {
@@ -824,6 +878,14 @@ export function setupTraining() {
         worker.postMessage({ fen: exercise.fen, zone: exercise.zone, history: game.getMoveHistory() });
     };
 
+    const submitAnswer = answer => {
+        const message = checkVisionAnswer(exercise, answer);
+        if (!message) return finishGame("vision");
+        input.setAttribute("aria-invalid", "true");
+        input.classList.add("move-form__input--invalid");
+        error.textContent = message;
+    };
+
     const submitMove = (notation, fromVoice = false) => {
         if (phase !== "white") return;
 
@@ -851,11 +913,15 @@ export function setupTraining() {
         event.preventDefault();
         if (phase !== "white") return;
         input.focus();
+        if (exercise.targets) return submitAnswer(input.value.trim());
         submitMove(input.value.trim());
     });
 
     input.addEventListener("input", clearError);
-    const restartExercise = () => startGame(exercise, { preview: false });
+    const restartExercise = () => {
+        startGame(exercise, { preview: false });
+        startWithMicrophone();
+    };
     restart.addEventListener("click", restartExercise);
 
     const startNextExercise = () => startRandomExercise(exercise);

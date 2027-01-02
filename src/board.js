@@ -180,7 +180,7 @@ function updatePieceElement(element, piece, square, position, isMate) {
 }
 
 export function renderBoard(board, position, transition) {
-    const { cells, notation, checkedKing, attackers, capturedSquare } = position;
+    const { cells, notation, checkedKing, attackers, capturedSquare, targetSquares } = position;
     const state = getBoardState(board, cells);
     const movedPiece = findMovedPiece(transition?.previousPosition, position, transition?.movingColor);
     const movingEntry = movedPiece && state.pieces.get(movedPiece.from);
@@ -201,6 +201,10 @@ export function renderBoard(board, position, transition) {
         const cell = state.squareElements.get(square);
         const isDark = (square.charCodeAt(0) - 97 + Number(square[1])) % 2 === 1;
         cell.classList.toggle("replay__square--dark", Boolean(isDark));
+        const isTarget = targetSquares?.includes(square) ?? false;
+        cell.classList.toggle("replay__square--target", isTarget);
+        if (isTarget) cell.setAttribute("aria-label", `${square} — целевая клетка`);
+        else cell.removeAttribute("aria-label");
         cell.classList.remove("replay__square--check", "replay__square--mate", "replay__square--threatened");
 
         const isKingInCheck = square === checkedKing;
